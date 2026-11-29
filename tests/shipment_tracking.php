@@ -321,6 +321,15 @@ $pdo->exec("DELETE FROM settings WHERE setting_key IN ('TRACKING_OLD_RECHECK_HOU
 $ship = static fn(array $shipments, string $pase = 'processing') => \Pase\Services\OrderIndicators::forOrder(
     ['pase_status' => $pase, 'status' => 'processing'], ['shipping_lines' => [['method_id' => 'flat_rate:1']]], $shipments)['shipping'];
 check($ship([['status' => 'created', 'tracking_status' => null]])['state'] === 'info', 'created shipment without a stage stays blue');
+// Allegro z darmową dostawą (Smart!): bez shipping_lines, sposób dostawy tylko w delivery.method.
+$allegroFree = ['delivery' => ['method' => ['id' => 'x', 'name' => 'Allegro Paczkomaty InPost']], 'line_items' => [['name' => 'Świeca']], 'shipping_lines' => []];
+check(\Pase\Services\OrderIndicators::forOrder(['pase_status' => 'processing'], $allegroFree, [])['shipping']['label'] === 'orders.indicator.shipping_needed',
+    'free-delivery Allegro order without a shipment needs shipping');
+check(\Pase\Services\OrderIndicators::forOrder(['pase_status' => 'processing'], $allegroFree, [['status' => 'created', 'tracking_status' => null]])['shipping']['label'] === 'orders.indicator.shipping_created',
+    'free-delivery Allegro order with a shipment shows created');
+$allegroPickup = ['delivery' => ['method' => ['id' => 'y', 'name' => 'Odbiór osobisty po przedpłacie']], 'line_items' => [['name' => 'Świeca']]];
+check(\Pase\Services\OrderIndicators::forOrder(['pase_status' => 'processing'], $allegroPickup, [])['shipping']['label'] === 'orders.indicator.shipping_pickup',
+    'Allegro personal pickup is not shipping');
 check($ship([['status' => 'created', 'tracking_status' => 'in_transit']])['label'] === 'orders.indicator.shipping_in_transit', 'in transit label');
 check($ship([['status' => 'created', 'tracking_status' => 'in_transit']])['state'] === 'transit', 'in transit is blue - green only once delivered');
 check($ship([['status' => 'created', 'tracking_status' => 'delivered']]) === ['state' => 'ok', 'label' => 'orders.indicator.shipping_delivered'], 'delivered is green');

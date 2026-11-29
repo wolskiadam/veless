@@ -55,6 +55,13 @@ final class OrderIndicators
         foreach ($lines as $line) {
             if (explode(':', (string)($line['method_id'] ?? ''))[0] !== 'local_pickup') { $pickup = false; }
         }
+        // Allegro: sposób dostawy jest w delivery.method. Linię dostawy (shipping_lines) AllegroOrderMapper
+        // dokłada tylko przy płatnej dostawie, więc przy darmowej (Smart!, dostawa na koszt sprzedawcy)
+        // jej nie ma - bez tego takie zamówienia nie dostawały ikony „Do wysyłki”.
+        $allegroMethod = trim((string) ($payload['delivery']['method']['name'] ?? $payload['delivery']['method']['id'] ?? ''));
+        if ($allegroMethod !== '' && $lines === []) {
+            $pickup = mb_stripos($allegroMethod, 'odbiór osobisty') !== false || mb_stripos($allegroMethod, 'odbior osobisty') !== false;
+        }
         $virtual = !empty($payload['line_items']);
         foreach ($payload['line_items'] ?? [] as $item) {
             if (($item['virtual'] ?? null) !== true) { $virtual = false; }
@@ -84,7 +91,7 @@ final class OrderIndicators
             $shipping = self::indicator('info', 'shipping_pickup');
         } elseif ($virtual || ($payload['needs_shipping'] ?? null) === false) {
             $shipping = self::indicator('muted', 'shipping_not_needed');
-        } elseif ($shipments !== null && ($lines !== [] || ($payload['needs_shipping'] ?? null) === true)) {
+        } elseif ($shipments !== null && ($lines !== [] || $allegroMethod !== '' || ($payload['needs_shipping'] ?? null) === true)) {
             $shipping = self::indicator('warn', 'shipping_needed');
         }
         return ['payment' => self::recolor($payment), 'invoice' => $invoice, 'shipping' => self::recolor($shipping)];

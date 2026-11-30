@@ -53,6 +53,8 @@ jobs:
       - run: php tests/backup_cli.php
       - run: php tests/section_backup.php
       - run: php tests/agent_builds.php
+      - run: php tests/log_trim.php
+      - run: php tests/server_usage_http.php
       - run: php tests/packing.php
       - run: php tests/packing_http.php
       - run: php tests/production_list_http.php

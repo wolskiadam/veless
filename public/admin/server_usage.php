@@ -24,6 +24,7 @@ $quotaService = new HostingQuota($settingsRepo, PASE_ROOT . '/storage/stats/quot
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     csrfCheck();
     $act  = (string) ($_POST['action'] ?? '');
+    $fmtBytesFlash = static fn(int $b): string => $b >= 1048576 ? round($b / 1048576) . ' MB' : round($b / 1024) . ' KB';
     $proc = (string) ($_POST['process'] ?? '');
     $durations = ['1h' => 3600, '4h' => 14400, '24h' => 86400, 'indef' => null];
     try {
@@ -41,6 +42,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         } elseif ($act === 'batch') {
             $control->setBatchSize(($_POST['batch'] ?? '') === '' ? null : (int) $_POST['batch']);
             flash('Zapisano limit zadań kolejki.');
+        } elseif ($act === 'clear_log' && in_array($_POST['log'] ?? '', ['cron.log', 'app.log'], true)) {
+            $freed = \Pase\Support\LogTrim::clear(PASE_ROOT . '/storage/' . $_POST['log']);
+            @unlink(PASE_ROOT . '/storage/stats/disk-cache.json');
+            flash('Wyczyszczono storage/' . $_POST['log'] . ' (zwolniono ' . $fmtBytesFlash($freed) . ').');
+            \Pase\Support\Logger::info('Wyczyszczono storage/' . $_POST['log'] . ' przez ' . currentUserName());
         } elseif ($act === 'quota') {
             $gb = trim(str_replace(',', '.', (string) ($_POST['manual_gb'] ?? '')));
             if ($gb !== '' && (!is_numeric($gb) || (float) $gb <= 0 || (float) $gb > 100000)) { throw new \RuntimeException('Podaj limit w GB, np. 20.'); }
@@ -114,6 +120,7 @@ $diskTotal = array_sum(array_map(static fn($p) => $p[0], $disk['parts']));
 $quota = $quotaService->status(isset($_GET['quota_refresh']));
 $storageLabels = [
     'kod' => 'Kod systemu (src, public, wtyczki, biblioteki)', 'storage/app.log' => 'Dziennik zdarzeń (app.log)',
+    'storage/cron.log' => 'Dziennik crona (cron.log)', 'storage/agent-builds' => 'Program Veless (drukowanie) do pobrania',
     'storage/sessions' => 'Sesje zalogowanych', 'storage/uploads' => 'Załączniki i wgrane pliki', 'storage/labels' => 'Etykiety przesyłek',
     'storage/documents' => 'Dokumenty (faktury, PDF)', 'storage/backups' => 'Kopie zapasowe', 'storage/stats' => 'Statystyki obciążenia',
     'storage/security' => 'Limity logowania', 'storage/cache' => 'Pamięć podręczna', 'storage/logs' => 'Dzienniki',
@@ -381,11 +388,14 @@ $procLinks = [
         <table class="su-table">
             <tr><th>Co</th><th class="r">Rozmiar</th><th class="r">Plików</th></tr>
             <?php foreach ($disk['parts'] as $k => [$sz, $n]): ?>
-                <tr><td><?= $e($storageLabels[$k] ?? $k) ?></td><td class="r"><?= $fmtBytes((float) $sz) ?></td><td class="r"><?= $fmtNum($n) ?></td></tr>
+                <tr><td><?= $e($storageLabels[$k] ?? $k) ?>
+                    <?php if (in_array($k, ['storage/cron.log', 'storage/app.log'], true) && $sz > 0): ?>
+                        <form method="post" class="su-inline" onsubmit="return confirm('Wyczyścić dziennik? To tylko historia do szukania błędów.')"><input type="hidden" name="csrf" value="<?= $e(csrfToken()) ?>"><input type="hidden" name="action" value="clear_log"><input type="hidden" name="log" value="<?= $e(substr($k, 8)) ?>"><button class="btn btn-sm" type="submit">Wyczyść</button></form>
+                    <?php endif; ?></td><td class="r"><?= $fmtBytes((float) $sz) ?></td><td class="r"><?= $fmtNum($n) ?></td></tr>
             <?php endforeach; ?>
             <tr class="tot"><td>Razem pliki</td><td class="r"><?= $fmtBytes($diskTotal) ?></td><td></td></tr>
         </table>
-        <p class="su-muted">Policzono <?= $e((new DateTimeImmutable('@' . $disk['t']))->setTimezone($tz)->format('d.m.Y H:i')) ?>. Wynik jest pamiętany 15 minut, żeby nie skanować dysku przy każdym wejściu.</p>
+        <p class="su-muted">Policzono <?= $e((new DateTimeImmutable('@' . $disk['t']))->setTimezone($tz)->format('d.m.Y H:i')) ?>. Wynik jest pamiętany 15 minut, żeby nie skanować dysku przy każdym wejściu. Dzienniki cron.log i app.log system sam skraca do ostatnich ~5 MB, gdy przekroczą 20 MB.</p>
     </div>
 
     <div class="card">

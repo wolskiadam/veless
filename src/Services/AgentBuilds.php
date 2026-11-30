@@ -51,6 +51,32 @@ final class AgentBuilds
             'sha256' => strtolower((string) ($f['sha256'] ?? '')), 'size' => (int) filesize($path)];
     }
 
+    /**
+     * Usuwa pliki, których manifest już nie wskazuje (np. resztki „.part” po zerwanym wgrywaniu
+     * albo stare nazwy), starsze niż $minAge sekund - świeże mogą być właśnie wgrywane.
+     * Bez manifestu nic nie rusza. Zwraca liczbę zwolnionych bajtów.
+     */
+    public function cleanup(int $minAge = 86400): int
+    {
+        $m = $this->manifest();
+        if ($m === null) {
+            return 0;
+        }
+        $keep = ['manifest.json' => true, '.htaccess' => true];
+        foreach ($m['files'] as $f) {
+            if (is_array($f) && is_string($f['file'] ?? null)) { $keep[$f['file']] = true; }
+        }
+        $freed = 0;
+        foreach (scandir($this->dir()) ?: [] as $name) {
+            $path = $this->dir() . '/' . $name;
+            if ($name === '.' || $name === '..' || isset($keep[$name]) || !is_file($path) || is_link($path)) { continue; }
+            if ((int) @filemtime($path) > time() - $minAge) { continue; }
+            $size = (int) @filesize($path);
+            if (@unlink($path)) { $freed += $size; }
+        }
+        return $freed;
+    }
+
     /** Wysyła plik programu do przeglądarki / agenta. */
     public static function stream(array $build, string $downloadName): never
     {

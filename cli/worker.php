@@ -70,6 +70,19 @@ rewind($lock);
 fwrite($lock, (string) time());
 fflush($lock);
 
+// --- Dzienniki i stare pliki: cron.log/app.log rosły bez końca (na produkcji ~1 GB) ---
+// Sam stat pliku co minutę nic nie kosztuje; skracanie dzieje się tylko po przekroczeniu 20 MB.
+try {
+    foreach (['cron.log', 'app.log'] as $logName) {
+        if (($freed = \Pase\Support\LogTrim::trim(PASE_ROOT . '/storage/' . $logName)) > 0) {
+            Logger::info('worker: skrócono storage/' . $logName . ' o ' . round($freed / 1048576) . ' MB');
+        }
+    }
+    (new \Pase\Services\AgentBuilds(PASE_ROOT))->cleanup();
+} catch (\Throwable $e) {
+    Logger::warn('worker: sprzątanie dzienników: ' . $e->getMessage());
+}
+
 $pdo = (require PASE_ROOT . '/config/database.php')($config['db']);
 
 // --- Sygnał życia crona ---

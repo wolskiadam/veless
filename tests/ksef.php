@@ -332,7 +332,7 @@ try {
     $row = $service->issue(101, 'Ala');
     $sent = $ksef->invoices['INV-1'];
     check($row['status'] === 'accepted' && $row['ksef_number'] === '5260250274-20261014-0100A0B1C2D3-4E' && str_contains((string) $row['upo'], 'Potwierdzenie')
-        && $row['number'] === 'KSEF/1/' . date('m/Y') && $row['created_by'] === 'Ala', 'Issue: invoice accepted, KSeF number and UPO saved');
+        && $row['number'] === 'KSEF/1/' . (new DateTimeImmutable('now', new DateTimeZone('Europe/Warsaw')))->format('m/Y') && $row['created_by'] === 'Ala', 'Issue: invoice accepted, KSeF number and UPO saved');
     check($sent['schema'] === [] && $sent['xml'] === $row['xml'] && $ksef->sessions['SES-1']['closed'] && $ksef->sessions['SES-1']['keyId'] === 'KEY-SYM'
         && $ksef->sessions['SES-1']['form'] === ['systemCode' => 'FA (3)', 'schemaVersion' => '1-0E', 'value' => 'FA'], 'KSeF received valid FA(3), encrypted with the session key; session closed');
     check(count(array_keys($ksef->log, 'POST auth/challenge', true)) === 1, 'One login per operation');
@@ -343,7 +343,7 @@ try {
     // Odrzucenie i ponowienie z tym samym numerem
     $ksef->verdict = 'reject';
     $row2 = $service->issue(102, 'Ala');
-    check($row2['status'] === 'rejected' && str_contains((string) $row2['message'], 'Nieprawidłowy NIP nabywcy') && $row2['number'] === 'KSEF/2/' . date('m/Y'), 'Rejected invoice keeps the reason');
+    check($row2['status'] === 'rejected' && str_contains((string) $row2['message'], 'Nieprawidłowy NIP nabywcy') && $row2['number'] === 'KSEF/2/' . (new DateTimeImmutable('now', new DateTimeZone('Europe/Warsaw')))->format('m/Y'), 'Rejected invoice keeps the reason');
     $ksef->verdict = 'wait';
     $row3 = $service->issue(102, 'Ala');
     check($row3['status'] === 'processing' && $row3['number'] === $row2['number'], 'Retry after rejection reuses the invoice number');

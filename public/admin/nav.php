@@ -10,20 +10,7 @@ declare(strict_types=1);
 // Definicja pozycji menu: Pase\Support\AdminMenu (wspólna z edytorem układu menu).
 // Konto ze szczegółowymi uprawnieniami: pełne menu przefiltrowane wg uprawnień do stron;
 // strony spoza rejestru (np. Użytkownicy) - jak dotąd, wg roli. Bez uprawnień - wg roli.
-$roleEdit  = function_exists('roleCanEdit') ? roleCanEdit() : (function_exists('canEdit') && canEdit());
-$roleAdmin = function_exists('isAdmin') && isAdmin();
-$menuGroups = \Pase\Support\AdminMenu::build($roleEdit, $roleAdmin);
-if (function_exists('usesPagePermissions') && usesPagePermissions()) {
-    $roleHrefs = [];
-    foreach ($menuGroups as $g) {
-        foreach ($g['items'] as $it) { if (isset($it['href'])) { $roleHrefs[$it['href']] = true; } }
-    }
-    $menuGroups = \Pase\Support\AdminMenu::filter(
-        \Pase\Support\AdminMenu::build(true, true),
-        static fn(string $href): bool => \Pase\Support\PagePermissions::keyForFile($href) !== null
-            ? canOpenPage($href) : isset($roleHrefs[$href])
-    );
-}
+$menuGroups = \Pase\Support\AdminMenu::forCurrentUser();
 // Układ ustawiony przez administratora (Konfiguracja → Układ menu): własne zakładki, podkategorie, ukryte pozycje.
 if (isset($pdo) && $pdo instanceof PDO) {
     try {

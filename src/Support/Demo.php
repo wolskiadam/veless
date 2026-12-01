@@ -42,7 +42,7 @@ final class Demo
     ];
 
     /** Strony panelu spoza rejestru uprawnień, na których zapis w demo jest nieszkodliwy (logowanie, układ widoku). */
-    private const PANEL_POST_OK = ['login.php', 'layout_save.php', 'ui_scale_save.php', 'notifications.php'];
+    private const PANEL_POST_OK = ['login.php', 'layout_save.php', 'ui_scale_save.php', 'shortcuts_save.php', 'notifications.php'];
 
     public static function on(): bool
     {

@@ -172,6 +172,24 @@ if (canEdit() && $view === 'active') {
         . '<span class="sync-now-label">Pobierz teraz</span>'
         . '</button></form>';
 }
+// Skróty użytkownika jako małe ikony w wierszu tytułu (public/admin/_shortcuts.php dopisuje je do $PAGE_TITLE_SIDE).
+// „Ten widok listy”: bieżące filtry jako skrót (np. W realizacji, wybrany przewoźnik).
+$scQs = $_GET;
+unset($scQs['p'], $scQs['ids']);
+$scThisView = null;
+if ($scQs) {
+    $scSide = match (true) {
+        $view === 'archived' => t('orders.side.archive'),
+        $view === 'trashed' => t('orders.side.trash'),
+        $fStatus === \Pase\Services\OrderPipeline::OPEN => t('orders.pipe.realize'),
+        $fStatus !== '' => (string) ($statusMap[$fStatus]['label'] ?? $fStatus),
+        default => t('orders.side.all'),
+    };
+    $scExtra = array_diff_key($scQs, array_flip(['status', 'view', 'sort', 'dir']));
+    $scThisView = ['href' => 'index.php?' . http_build_query($scQs), 'label' => t('orders.title') . ': '
+        . ($q !== '' && count($scQs) === 1 ? '„' . $q . '”' : $scSide . ($scExtra ? ' ' . t('sc.filtered') : ''))];
+}
+require __DIR__ . '/_shortcuts.php';
 // Style listy w <head> (patrz header.php) - bez tego ikony przez chwilę rysowały się w pełnym rozmiarze.
 $PAGE_HEAD = <<<'CSS'
 <style>
@@ -837,6 +855,9 @@ unset($searchHidden['q'], $searchHidden['p']);
 <!-- ===== Treść (filtry + lista) ===== -->
 <div class="orders-main">
 
+<?php // Okno „Dodaj skrót” i skrypt skrótów z wiersza tytułu (_shortcuts.php przed header.php). ?>
+<?php require __DIR__ . '/_shortcuts_panel.php'; ?>
+
 <?php if ($pipeCounts !== null && $ordersTotal > 0): ?>
 <?php
 // Pasek nad listą: najpierw to, co trzeba zrobić (do realizacji, do spakowania), potem gdzie są paczki
@@ -1034,6 +1055,9 @@ $pipeGroups = [
         <div class="orders-drawer-row" data-drawer-slot="tools"></div>
         <div class="orders-drawer-section-flat" data-drawer-slot="filters"></div>
         <section class="orders-drawer-section" data-drawer-slot="status"><h3><?= htmlspecialchars(t('orders.side.status')) ?></h3></section>
+        <?php // Pusty panel skrótów nie zajmuje miejsca nad listą na telefonie - pierwszy skrót dodaje się stąd. ?>
+        <section class="orders-drawer-section"><h3><?= htmlspecialchars(t('sc.title')) ?></h3>
+            <button type="button" class="btn secondary" id="scAddDrawer"><?= htmlspecialchars(t('sc.add')) ?></button></section>
     </div>
 </aside>
 

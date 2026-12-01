@@ -150,7 +150,8 @@ const fail = (m) => { throw new Error('FAIL (browser): ' + m); };
             return { d, vw: document.documentElement.clientWidth, vh: window.innerHeight, h: [...document.querySelectorAll('#ordersDrawer h3')].map((h) => h.textContent) };
         });
         if (Math.abs(dr.d.right - dr.vw) > 1 || dr.d.left < 0 || dr.d.top !== 0 || Math.abs(dr.d.height - dr.vh) > 1) fail('side panel is not on the right edge: ' + JSON.stringify(dr));
-        if (dr.h.join() !== 'Status') fail('panel sections: ' + dr.h.join());
+        // „Skróty” - dodawanie pierwszego skrótu na telefonie (pusty pasek skrótów nad listą jest ukryty).
+        if (dr.h.join() !== 'Status,Skróty') fail('panel sections: ' + dr.h.join());
         // „☐ Wszystkie”, sortowanie i „Filtry” w jednym rzędzie, mieszczą się w panelu.
         const tools = await page.evaluate(() => {
             const box = (sel) => document.querySelector('#ordersDrawer ' + sel).getBoundingClientRect();

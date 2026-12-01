@@ -76,6 +76,7 @@ jobs:
       - run: php tests/order_view_mobile_http.php
       - run: php tests/label_prints_http.php
       - run: php tests/orders_list_mobile_http.php
+      - run: php tests/shortcuts_http.php
       - run: php tests/allegro_order_message.php
       - run: php tests/page_permissions_http.php
       - run: php tests/menu_layout_http.php

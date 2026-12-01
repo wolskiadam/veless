@@ -24,6 +24,9 @@ if (function_exists('usesPagePermissions') && usesPagePermissions()) {
             ? canOpenPage($href) : isset($roleHrefs[$href])
     );
 }
+// Menu wg uprawnień, zanim administrator ukryje coś w układzie - skróty na liście zamówień (Support\Shortcuts)
+// sprawdzają po nim dostęp (ukrycie pozycji w menu nie blokuje strony).
+$navUserGroups = $menuGroups;
 // Układ ustawiony przez administratora (Konfiguracja → Układ menu): własne zakładki, podkategorie, ukryte pozycje.
 if (isset($pdo) && $pdo instanceof PDO) {
     try {

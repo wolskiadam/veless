@@ -37,4 +37,4 @@ try {
     return;
 }
 
-echo json_encode(['ok' => true, 'items' => $items], JSON_UNESCAPED_UNICODE);
+echo json_encode(['ok' => true, 'items' => Shortcuts::withIcons($items)], JSON_UNESCAPED_UNICODE);

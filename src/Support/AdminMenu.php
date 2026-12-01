@@ -286,6 +286,30 @@ final class AdminMenu
         return trim((string) preg_replace('/\s{2,}/u', ' ', $text));
     }
 
+    /**
+     * Menu bieżącego konta (bez układu administratora - ten nakłada applyLayout). Wymaga funkcji z auth.php.
+     * Konto ze szczegółowymi uprawnieniami: pełne menu przefiltrowane wg uprawnień do stron; strony spoza
+     * rejestru (np. Użytkownicy) - jak dotąd, wg roli. Bez uprawnień - wg roli.
+     */
+    public static function forCurrentUser(): array
+    {
+        $roleEdit  = function_exists('roleCanEdit') ? roleCanEdit() : (function_exists('canEdit') && canEdit());
+        $roleAdmin = function_exists('isAdmin') && isAdmin();
+        $groups = self::build($roleEdit, $roleAdmin);
+        if (function_exists('usesPagePermissions') && usesPagePermissions()) {
+            $roleHrefs = [];
+            foreach ($groups as $g) {
+                foreach ($g['items'] as $it) { if (isset($it['href'])) { $roleHrefs[$it['href']] = true; } }
+            }
+            $groups = self::filter(
+                self::build(true, true),
+                static fn(string $href): bool => PagePermissions::keyForFile($href) !== null
+                    ? canOpenPage($href) : isset($roleHrefs[$href])
+            );
+        }
+        return $groups;
+    }
+
     /** Uzupełnia grupę ('section') i opis ('desc') pozycji wbudowanych oraz czyści etykiety z emotikon. */
     private static function describe(array $groups): array
     {

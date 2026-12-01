@@ -144,12 +144,14 @@ try {
     }
     ok($S::sanitize([['href' => 'a.php', 'label' => '<b>Pakowanie</b> 📦'], ['href' => 'a.php', 'label' => 'dup'], ['href' => 'x', 'label' => 'bad'], 'junk'])
         === [['href' => 'a.php', 'label' => 'Pakowanie']], 'Sanitize: plain label without emoji, no duplicates, bad entries dropped');
+    ok($S::sanitize([['href' => 'a.php', 'label' => 'A', 'ic' => 'clock'], ['href' => 'b.php', 'label' => 'B', 'ic' => '<script>']])
+        === [['href' => 'a.php', 'label' => 'A', 'ic' => 'clock'], ['href' => 'b.php', 'label' => 'B']], 'Own icon kept only when it is one of the built-in icons');
     ok(count($S::sanitize(array_map(static fn(int $i): array => ['href' => "p{$i}.php", 'label' => "P{$i}"], range(1, 40)))) === $S::MAX, 'At most MAX shortcuts');
 
     $boss = login('boss');
     $list = request($boss, 'admin/index.php');
-    ok($list['status'] === 200 && str_contains($list['body'], 'id="shortcuts"') && str_contains($list['body'], 'Dodaj strony, których używasz najczęściej'),
-        'Main screen has the empty shortcuts panel with a hint');
+    ok($list['status'] === 200 && preg_match('/<div class="page-title-row">.*?<div class="shortcuts is-empty" id="shortcuts"[^>]*>.*?id="scAdd" data-tip="Dodaj skrót"/s', $list['body']) === 1,
+        'Title row has the empty shortcuts bar with the "+" (Dodaj skrót) button');
     ok(preg_match('/var D = (\{.*?\});\n/', $list['body'], $m) === 1, 'Panel data is in the page');
     $data = json_decode($m[1], true);
     $hrefs = array_merge(...array_map(static fn(array $g): array => array_column($g['items'], 'href'), $data['pages']));
@@ -173,9 +175,12 @@ try {
         ['href' => 'https://evil.example/', 'label' => 'Zły']], $csrf);
     ok($r['status'] === 200 && array_column($r['json']['items'] ?? [], 'href') === ['courier_pickups.php', 'index.php?status=open'], 'Save keeps panel pages in order, drops foreign address');
     $list = request($boss, 'admin/index.php');
-    ok(preg_match('/<a class="sc-chip" href="courier_pickups\.php">Odbiory<\/a>\s*<a class="sc-chip" href="index\.php\?status=open">Do realizacji<\/a>/', $list['body']) === 1,
-        'Main screen shows the saved shortcuts as links in order');
-    ok(str_contains(request($boss, 'admin/index.php?status=open')['body'], '"thisView":{"href":"index.php?status=open","label":"Zamówienia: Do realizacji"}'),
+    ok(preg_match('/<a class="sc-chip" href="courier_pickups\.php" data-tip="Odbiory" aria-label="Odbiory"><svg[^>]*>.*?<\/svg><\/a><a class="sc-chip" href="index\.php\?status=open" data-tip="Do realizacji"/s', $list['body']) === 1,
+        'Title row shows the saved shortcuts as small icon links (name in the tooltip) in order');
+    ok(str_contains($S::icon('ext.php?page=produkcja.list', 'Produkcja'), '<svg') && $S::icon('x.php', 'Moja Strona') === '<span class="sc-ini" aria-hidden="true">MS</span>'
+        && $S::icon('index.php?status=shipped', 'Wysłane') === $S::icon('courier_pickups.php', 'Odbiory kurierów'),
+        'Icon from the name or address (Produkcja = flame, Wysłane/Odbiory = truck), otherwise initials');
+    ok(str_contains(request($boss, 'admin/index.php?status=open')['body'], '"thisView":{"href":"index.php?status=open","label":"Zamówienia: Do realizacji","icon":'),
         'With a filter the picker offers "this view" with a readable name');
     $ola = login('ola');
     ok(!str_contains(request($ola, 'admin/index.php')['body'], 'class="sc-chip"'), 'Other accounts have their own (empty) shortcuts');

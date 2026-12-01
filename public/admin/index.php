@@ -172,6 +172,24 @@ if (canEdit() && $view === 'active') {
         . '<span class="sync-now-label">Pobierz teraz</span>'
         . '</button></form>';
 }
+// Skróty użytkownika jako małe ikony w wierszu tytułu (public/admin/_shortcuts.php dopisuje je do $PAGE_TITLE_SIDE).
+// „Ten widok listy”: bieżące filtry jako skrót (np. W realizacji, wybrany przewoźnik).
+$scQs = $_GET;
+unset($scQs['p'], $scQs['ids']);
+$scThisView = null;
+if ($scQs) {
+    $scSide = match (true) {
+        $view === 'archived' => t('orders.side.archive'),
+        $view === 'trashed' => t('orders.side.trash'),
+        $fStatus === \Pase\Services\OrderPipeline::OPEN => t('orders.pipe.realize'),
+        $fStatus !== '' => (string) ($statusMap[$fStatus]['label'] ?? $fStatus),
+        default => t('orders.side.all'),
+    };
+    $scExtra = array_diff_key($scQs, array_flip(['status', 'view', 'sort', 'dir']));
+    $scThisView = ['href' => 'index.php?' . http_build_query($scQs), 'label' => t('orders.title') . ': '
+        . ($q !== '' && count($scQs) === 1 ? '„' . $q . '”' : $scSide . ($scExtra ? ' ' . t('sc.filtered') : ''))];
+}
+require __DIR__ . '/_shortcuts.php';
 // Style listy w <head> (patrz header.php) - bez tego ikony przez chwilę rysowały się w pełnym rozmiarze.
 $PAGE_HEAD = <<<'CSS'
 <style>
@@ -837,16 +855,8 @@ unset($searchHidden['q'], $searchHidden['p']);
 <!-- ===== Treść (filtry + lista) ===== -->
 <div class="orders-main">
 
-<?php
-// Skróty użytkownika do najczęściej używanych miejsc (public/admin/_shortcuts.php).
-// „Ten widok listy”: bieżące filtry jako skrót (np. Do realizacji, wybrany przewoźnik).
-$scQs = $_GET;
-unset($scQs['p'], $scQs['ids']);
-$scExtra = array_diff_key($scQs, array_flip(['status', 'view', 'sort', 'dir']));
-$scThisView = $scQs ? ['href' => 'index.php?' . http_build_query($scQs), 'label' => t('orders.title') . ': '
-    . ($q !== '' && count($scQs) === 1 ? '„' . $q . '”' : $currentSide['label'] . ($scExtra ? ' ' . t('sc.filtered') : ''))] : null;
-require __DIR__ . '/_shortcuts.php';
-?>
+<?php // Okno „Dodaj skrót” i skrypt skrótów z wiersza tytułu (_shortcuts.php przed header.php). ?>
+<?php require __DIR__ . '/_shortcuts_panel.php'; ?>
 
 <?php if ($pipeCounts !== null && $ordersTotal > 0): ?>
 <?php

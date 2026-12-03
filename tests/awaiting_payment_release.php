@@ -16,7 +16,8 @@ function check(bool $ok, string $label): void { global $checks; if (!$ok) { thro
 $pdo = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
 $pdo->exec('CREATE TABLE settings (setting_key VARCHAR(64) PRIMARY KEY, setting_value TEXT NULL)');
 $pdo->exec('CREATE TABLE woo_orders (woo_order_id INTEGER PRIMARY KEY, integration_id INT NULL, order_number TEXT, status TEXT, pase_status TEXT,
-    total REAL, currency TEXT, customer_name TEXT, date_created TEXT, payload TEXT, automations_done INT NOT NULL DEFAULT 0)');
+    total REAL, currency TEXT, customer_name TEXT, date_created TEXT, payload TEXT, automations_done INT NOT NULL DEFAULT 0,
+    no_shipping INT NULL, local_invoice TEXT NULL, local_items TEXT NULL)');
 $pdo->exec('CREATE TABLE automation_rules (id INTEGER PRIMARY KEY, name TEXT, event TEXT, is_active INT, priority INT, conditions TEXT, actions TEXT, condition_match TEXT)');
 OrderEvents::migrate($pdo);
 \Pase\Services\AuditTrail::migrate($pdo);
@@ -33,12 +34,20 @@ $pay->execute([45965, 'PAYUWAIT000000000002', 'PENDING', gmdate('Y-m-d H:i:s')])
 
 check(OrderEvents::isPaidNow($pdo, 45964) === true && OrderEvents::isPaidNow($pdo, 45965) === false, 'paid in PayU (assigned in CRM) counts as paid, like the list icon');
 
+// Reguła „Pobrano zamówienie” z warunkiem „zamówienie jest opłacone” (jak „Wystaw fakturę VAT” na produkcji, #721):
+// przy zwolnieniu musi widzieć płatność PayU przypisaną w CRM, choć sklep nie podał date_paid.
+$pdo->exec("INSERT INTO automation_rules (id, name, event, is_active, priority, conditions, actions, condition_match) VALUES
+    (1, 'Opłacone', 'order.imported', 1, 1, '[{\"field\":\"payment_status\",\"op\":\"eq\",\"value\":\"paid\"}]',
+    '[{\"type\":\"set_virtual\",\"params\":{\"value\":\"1\"}}]', 'all')");
+
 $engine = new \Pase\Automation\RuleEngine($pdo, new \Pase\Repository\AutomationRuleRepository($pdo));
 check(OrderEvents::releaseAwaitingPayment($pdo, 45964, $engine), 'on-hold in the shop but paid in CRM: released');
 $row = $pdo->query('SELECT pase_status, automations_done FROM woo_orders WHERE woo_order_id = 45964')->fetch();
 check($row['pase_status'] === 'processing' && (int) $row['automations_done'] === 1, 'goes straight to processing, rules marked done');
 $hist = $pdo->query("SELECT action FROM audit_events WHERE order_id = 45964 ORDER BY id")->fetchAll(PDO::FETCH_COLUMN);
 check(in_array('order.status_changed', $hist, true) && in_array('push.new_order', $hist, true), 'status change and push entry in the order history');
+check((int) $pdo->query('SELECT no_shipping FROM woo_orders WHERE woo_order_id = 45964')->fetchColumn() === 1,
+    'rule with condition "order is paid" runs on release (PayU paid in CRM counts as paid in rules)');
 check(!OrderEvents::releaseAwaitingPayment($pdo, 45964, $engine), 'released only once');
 
 check(!OrderEvents::releaseAwaitingPayment($pdo, 45965, $engine)

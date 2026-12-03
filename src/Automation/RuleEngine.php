@@ -278,10 +278,19 @@ final class RuleEngine
         };
     }
 
-    /** Świeży wiersz zamówienia (poprzednia akcja mogła coś zmienić). */
+    /**
+     * Świeży wiersz zamówienia (poprzednia akcja mogła coś zmienić), z opłaconą płatnością PayU przypisaną w CRM
+     * (payu_paid) - warunek „zamówienie jest opłacone” liczy ją jak ikona na liście i OrderEvents::isPaidNow.
+     * Bez niej zamówienie „wstrzymane” w sklepie, a opłacone w PayU, było dla reguł nieopłacone (#721: brak faktury).
+     */
     private function orderRow(int $wooOrderId): array
     {
-        $stmt = $this->pdo->prepare('SELECT * FROM woo_orders WHERE woo_order_id = ?');
+        try {
+            $payu = \Pase\Services\PayuPayments::paidSql($this->pdo, 'wo');
+        } catch (\Throwable) {
+            $payu = '';
+        }
+        $stmt = $this->pdo->prepare('SELECT' . $payu . ' wo.* FROM woo_orders wo WHERE wo.woo_order_id = ?');
         $stmt->execute([$wooOrderId]);
         return $stmt->fetch(PDO::FETCH_ASSOC) ?: [];
     }

@@ -24,6 +24,7 @@ final class Notifications
     private const DISMISSED_KEY = 'NOTIF_ORDERS_DISMISSED_'; // + id użytkownika: JSON z ID odczytanych zamówień
     private const PREFS_KEY = 'NOTIF_PREFS_';        // + id użytkownika: JSON {typ: bool}
     private const LOW_ACK_KEY = 'NOTIF_LOW_STOCK_ACK_'; // + id użytkownika: JSON z ID produktów z niskim stanem już odczytanych
+    private const RETURNS_ACK_KEY = 'NOTIF_RETURNS_ACK_'; // + id użytkownika: JSON z ID otwartych zwrotów już odczytanych
     private const ALLEGRO_TTL = 120;
 
     /** Rodzaje powiadomień, które użytkownik może włączyć lub wyłączyć. */
@@ -53,7 +54,7 @@ final class Notifications
         if ($prefs['allegro_msgs']) { $sources[] = fn() => $this->allegroMessages($allegro); }
         if ($prefs['allegro_issues'])  { $sources[] = fn() => $this->allegroIssues(); }
         if ($prefs['allegro_ratings']) { $sources[] = fn() => $this->allegroRatings(); }
-        if ($prefs['returns'])         { $sources[] = fn() => $this->openReturns(); $sources[] = fn() => $this->vonhalskyIssues(); }
+        if ($prefs['returns'])         { $sources[] = fn() => $this->openReturns($userId); $sources[] = fn() => $this->vonhalskyIssues(); }
         if ($prefs['low_stock'])       { $sources[] = fn() => $this->lowStock($userId); }
         if ($prefs['new_orders'])   { $sources[] = fn() => $this->newOrders($userId); }
         if ($prefs['problems'])     { $sources[] = fn() => $this->allegroToken(); $sources[] = fn() => $this->failedJobs(); }
@@ -104,7 +105,8 @@ final class Notifications
     /**
      * „Oznacz jako przeczytane" dla grupy: zamówienia - wszystkie do teraz; wiadomości od klientów -
      * wszystkie nieprzeczytane; Allegro - wątki na Allegro oznaczamy jako przeczytane;
-     * niski stan - obecne produkty znikają z dzwoneczka, wrócą dopiero po uzupełnieniu i ponownym spadku.
+     * niski stan - obecne produkty znikają z dzwoneczka, wrócą dopiero po uzupełnieniu i ponownym spadku;
+     * zwroty - obecne otwarte zwroty znikają z dzwoneczka (zostają na stronie Zwroty), nowy zwrot się pokaże.
      */
     public function markRead(int $userId, string $key, callable $allegro): void
     {
@@ -122,6 +124,10 @@ final class Notifications
             'low_stock'    => function () use ($userId): void {
                 $ids = array_map(static fn($r) => (int) $r['id'], (new LowStock($this->pdo))->rows());
                 (new SettingsRepository($this->pdo))->setMany([self::LOW_ACK_KEY . $userId => json_encode($ids)]);
+            },
+            'returns'      => function () use ($userId): void {
+                $ids = array_map(static fn($r) => (int) $r['id'], (new OrderReturns($this->pdo))->list('open', '', 1000));
+                (new SettingsRepository($this->pdo))->setMany([self::RETURNS_ACK_KEY . $userId => json_encode($ids)]);
             },
         ];
         foreach ($steps as $k => $step) {
@@ -270,10 +276,25 @@ final class Notifications
         ];
     }
 
-    /** Zwroty (bez odrzuconych), przy których nie zrobiono jeszcze stanu, korekty albo zwrotu pieniędzy. */
-    private function openReturns(): ?array
+    /**
+     * Zwroty (bez odrzuconych), przy których nie zrobiono jeszcze stanu, korekty albo zwrotu pieniędzy -
+     * bez tych, które użytkownik już odczytał. Zwrot, który przestał być otwarty, wypada z listy
+     * odczytanych, więc jeśli kiedyś znowu się otworzy, pokaże się ponownie.
+     */
+    private function openReturns(int $userId): ?array
     {
-        $rows = (new OrderReturns($this->pdo))->list('open', '', 100);
+        $rows = (new OrderReturns($this->pdo))->list('open', '', 1000);
+        $settings = new SettingsRepository($this->pdo);
+        $acked = array_map('intval', json_decode((string) ($settings->get(self::RETURNS_ACK_KEY . $userId, '[]') ?? '[]'), true) ?: []);
+        if ($acked !== []) {
+            $openIds = array_map(static fn($r) => (int) $r['id'], $rows);
+            $still = array_values(array_intersect($acked, $openIds));
+            if (count($still) !== count($acked)) {
+                $settings->setMany([self::RETURNS_ACK_KEY . $userId => json_encode($still)]);
+            }
+            $ackSet = array_flip($still);
+            $rows = array_values(array_filter($rows, static fn($r) => !isset($ackSet[(int) $r['id']])));
+        }
         return [
             'key' => 'returns', 'title' => 'Zwroty do obsłużenia', 'short' => 'Zwroty',
             'count' => count($rows), 'level' => 'info', 'link' => 'returns.php',

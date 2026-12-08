@@ -271,7 +271,7 @@ document.addEventListener('click', function(e) {
             return;
         }
         list.innerHTML = d.items.map(function (g) {
-            var canRead = ['new_orders', 'client_msgs', 'allegro_msgs', 'low_stock'].indexOf(g.key) !== -1;
+            var canRead = ['new_orders', 'client_msgs', 'allegro_msgs', 'low_stock', 'returns'].indexOf(g.key) !== -1;
             return '<div class="nav-bell-grp ' + esc(g.level) + '"><div class="nav-bell-gh"><a href="' + esc(g.link) + '">' + esc(g.title) + '</a><span class="r">'
                 + (canRead ? '<button type="button" class="nav-bell-read" data-read="' + esc(g.key) + '">odczytane</button>' : '')
                 + '<span class="n">' + g.count + '</span></span></div><div class="nav-bell-rows">'

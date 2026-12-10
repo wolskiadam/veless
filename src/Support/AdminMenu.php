@@ -173,6 +173,7 @@ final class AdminMenu
             $groups['config']['items'][] = ['href' => 'menu_order.php', 'label' => t('nav.menu_order'), 'desc' => ''];
             $groups['config']['items'][] = ['href' => 'appearance.php', 'label' => t('nav.appearance'), 'desc' => ''];
             $groups['system']['items'][] = ['href' => 'users.php', 'label' => t('nav.users'), 'desc' => ''];
+            $groups['system']['items'][] = ['href' => 'api_keys.php', 'label' => t('nav.api_keys'), 'desc' => ''];
             $groups['system']['items'][] = ['href' => 'server_usage.php', 'label' => t('nav.server_usage'), 'desc' => ''];
             $groups['system']['items'][] = ['href' => 'backup.php', 'label' => t('nav.backup'), 'desc' => ''];
             $groups['system']['items'][] = ['href' => 'update.php', 'label' => t('nav.update'), 'desc' => ''];
@@ -242,6 +243,7 @@ final class AdminMenu
         'payu.php' => ['nav.sec.system_overview', 'nav.d.payu'],
         'email_log.php' => ['nav.sec.system_overview', 'nav.d.email_log'],
         'users.php' => ['nav.sec.system_admin', 'nav.d.users'],
+        'api_keys.php' => ['nav.sec.system_admin', 'nav.d.api_keys'],
         'server_usage.php' => ['nav.sec.system_admin', 'nav.d.server_usage'],
         'backup.php' => ['nav.sec.system_admin', 'nav.d.backup'],
         'update.php' => ['nav.sec.system_admin', 'nav.d.update'],

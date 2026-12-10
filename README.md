@@ -314,6 +314,8 @@ Zawiera to samo co wdrożenie FTP, bez testów, Dockera i danych. Test całej ś
 
 Logowanie dwuetapowe zgodne z Google Authenticator: [konfiguracja i wdrożenie 2FA](TWO-FACTOR.md).
 
+API dla programów i agentów AI (REST + serwer MCP, klucze z zakresami, domyślnie wyłączone): [API.md](API.md).
+
 1. **Wgraj pliki** na serwer (FTP/menedżer plików). **Document root** ustaw na katalog
    `public/`. Reszta (`.env`, `src/`, `cli/`) zostaje poza zasięgiem weba — to celowe
    ze względów bezpieczeństwa.

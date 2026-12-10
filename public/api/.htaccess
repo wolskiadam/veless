@@ -1,0 +1,9 @@
+# API (index.php): ładne adresy /api/v1/orders i /api/mcp bez „index.php” w ścieżce.
+# Nagłówek Authorization bywa gubiony przez CGI/FPM - przekazujemy go do PHP jawnie.
+Options -Indexes
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteRule ^(.*)$ index.php [QSA,L]
+</IfModule>

@@ -133,7 +133,8 @@ require __DIR__ . '/header.php';
             <li>Gdy Muse poprosi o klucz, wklej go w jego bezpiecznym oknie na dane logowania, a nie w zwykłej wiadomości.</li>
             <li>Agent zobaczy tylko narzędzia z nadanych zakresów. Zmiany statusów i stanów widać w historii zamówienia jako „API: Muse”.</li>
         </ol>
-        <p class="ak-muted">Ten sam klucz działa z każdym programem, który zna REST albo MCP. Gdy przestaniesz go używać, odwołaj go jednym kliknięciem.</p>
+        <p class="ak-muted">Ten sam klucz działa z każdym programem, który zna REST albo MCP. Gdy przestaniesz go używać, odwołaj go jednym kliknięciem.
+            Pełny opis: <a href="help.php?a=api">Baza wiedzy → API dla agentów AI</a>.</p>
     </details>
 </div>
 

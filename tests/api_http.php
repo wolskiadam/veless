@@ -75,6 +75,10 @@ ok(Http::route(['REQUEST_URI' => '/pase/public/api/v1/orders/12?x=1', 'SCRIPT_NA
     && Http::route(['PATH_INFO' => '/v1/me'], []) === 'v1/me' && Http::route([], ['route' => 'mcp']) === 'mcp',
     'Route from pretty URL (rewrite), PATH_INFO or ?route=');
 
+$help = require $root . '/public/admin/help_content.php';
+ok(isset($help['api']) && str_contains($help['api']['body'], '/api/mcp') && str_contains($help['api']['body'], 'products:write'),
+    'Knowledge base has the API article (MCP address, scopes)');
+
 $temp = sys_get_temp_dir() . '/crm-api-http-' . bin2hex(random_bytes(6));
 foreach (['public/admin', 'public/api', 'config', 'storage/security', 'lang'] as $d) { mkdir("$temp/$d", 0700, true); }
 $process = null;
@@ -246,7 +250,7 @@ try {
     ok(str_contains($summaries, 'zamówienie 501: status processing → shipped') && str_contains($summaries, 'produkt GB-1L: stan 5 → 3'), 'Log says what changed');
     ok(!str_contains(json_encode($log), $readKey) && !str_contains(json_encode($log), 'anna@example.com'), 'Log has no keys and no customer data');
     $page = request($boss, 'admin/api_keys.php');
-    ok(str_contains($page['body'], 'MCP tools/call update_product') && str_contains($page['body'], 'Muse (odczyt)'), 'Page shows keys and the call log');
+    ok(str_contains($page['body'], 'help.php?a=api') && str_contains($page['body'], 'MCP tools/call update_product') && str_contains($page['body'], 'Muse (odczyt)'), 'Page shows keys and the call log');
 
     // --- Odwołanie, ważność, konto, IP ---
     $readId = (int) $stored['id'];

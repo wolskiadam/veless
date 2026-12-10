@@ -79,6 +79,7 @@ jobs:
       - run: php tests/shortcuts_http.php
       - run: php tests/allegro_order_message.php
       - run: php tests/page_permissions_http.php
+      - run: php tests/api_http.php
       - run: php tests/menu_layout_http.php
       - run: php tests/texts_http.php
       - run: php tests/courier_pickups_http.php

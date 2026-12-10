@@ -645,4 +645,81 @@ HTML,
 </ul>
 HTML,
     ],
+    'api' => [
+        'cat' => 'System',
+        'title' => 'API dla agentów AI (Muse, Claude) i programów',
+        'body' => <<<'HTML'
+<p>System ma własne API do zarządzania zamówieniami i magazynem z zewnątrz, np. przez agenta
+<strong>Muse</strong>, <strong>Claude</strong> albo własny skrypt. Są dwie drogi wejścia na tych samych kluczach:</p>
+<ul>
+    <li><strong>MCP</strong> (dla agentów AI): <code>https://adres-systemu/api/mcp</code>, transport Streamable HTTP.</li>
+    <li><strong>REST</strong> (JSON, dla skryptów): <code>https://adres-systemu/api/v1/…</code>,
+        opis OpenAPI pod <code>/api/v1/openapi.json</code>.</li>
+</ul>
+<p>Dokładne adresy Twojej instalacji są na stronie <a href="api_keys.php">System → Klucze API</a>.</p>
+
+<h3>Włączenie i klucz</h3>
+<ol>
+    <li>Otwórz <a href="api_keys.php">System → Klucze API</a> (tylko administrator) i kliknij <strong>Włącz API</strong>
+        (z hasłem do panelu). API jest domyślnie wyłączone.</li>
+    <li>Utwórz klucz: nazwa (np. „Muse”), konto, w którego imieniu działa, zakresy, data ważności,
+        opcjonalnie adresy IP, z których wolno go używać.</li>
+    <li>Skopiuj klucz od razu. Pokazujemy go tylko raz, potem w systemie zostaje tylko jego skrót.</li>
+</ol>
+
+<h3>Zakresy (uprawnienia klucza)</h3>
+<table>
+    <tr><th>Zakres</th><th>Co daje</th></tr>
+    <tr><td><code>orders:read</code></td><td>Lista i szczegóły zamówień, pozycje, dostawa, przesyłki z numerami, statusy. Bez danych osobowych.</td></tr>
+    <tr><td><code>customers:read</code></td><td>Dane klienta w zamówieniach: imię i nazwisko, e-mail, telefon, adresy, uwagi (RODO).</td></tr>
+    <tr><td><code>orders:write</code></td><td>Zmiana statusu (jak w panelu: automatyzacje, e-maile, dokumenty, status do sklepu i Allegro) i planowanej daty nadania.</td></tr>
+    <tr><td><code>products:read</code></td><td>Produkty: SKU, nazwa, stan, minimalny stan, cena, EAN, kategorie.</td></tr>
+    <tr><td><code>products:write</code></td><td>Zmiana stanu (ustaw albo o różnicę) i ceny. Nowy stan idzie do sklepów i ofert Allegro.</td></tr>
+</table>
+<p>Zapis zawsze dodaje odczyt tego samego obszaru. Nadawaj tylko to, czego agent naprawdę potrzebuje.</p>
+
+<h3>Podłączenie agenta Muse</h3>
+<ol>
+    <li>Utwórz klucz „Muse” z potrzebnymi zakresami i datą ważności.</li>
+    <li>Poproś Muse o połączenie z serwerem MCP pod adresem <code>…/api/mcp</code>
+        (Streamable HTTP, nagłówek <code>Authorization: Bearer</code>).</li>
+    <li>Gdy Muse poprosi o klucz, wklej go w jego oknie na dane logowania, a nie w zwykłej wiadomości.</li>
+</ol>
+<p>Agent widzi tylko narzędzia ze swoich zakresów: <code>list_orders</code>, <code>get_order</code>,
+<code>list_order_statuses</code>, <code>set_order_status</code>, <code>set_planned_ship_date</code>,
+<code>list_products</code>, <code>get_product</code>, <code>update_product</code>, <code>get_account_info</code>.
+Muse działa w chmurze, więc system musi być dostępny z internetu.</p>
+
+<h3>REST w skrócie</h3>
+<pre>curl -H "Authorization: Bearer vls_…" https://adres-systemu/api/v1/orders?status=processing
+curl -X POST -H "Authorization: Bearer vls_…" -H "Content-Type: application/json" \
+     -d '{"status":"shipped"}' https://adres-systemu/api/v1/orders/45964/status
+curl -X PATCH -H "Authorization: Bearer vls_…" -H "Content-Type: application/json" \
+     -d '{"stock_delta":-2}' https://adres-systemu/api/v1/products/12</pre>
+<table>
+    <tr><th>Wywołanie</th><th>Zakres</th></tr>
+    <tr><td><code>GET /v1/me</code></td><td>każdy klucz</td></tr>
+    <tr><td><code>GET /v1/statuses</code></td><td>orders:read</td></tr>
+    <tr><td><code>GET /v1/orders</code> (status, lifecycle, created_from, created_to, updated_since, search, limit, page)</td><td>orders:read</td></tr>
+    <tr><td><code>GET /v1/orders/{id}</code></td><td>orders:read (+ customers:read = dane klienta)</td></tr>
+    <tr><td><code>POST /v1/orders/{id}/status</code></td><td>orders:write</td></tr>
+    <tr><td><code>PUT /v1/orders/{id}/planned-ship-date</code></td><td>orders:write</td></tr>
+    <tr><td><code>GET /v1/products</code> (search, sku, low_stock, limit, page)</td><td>products:read</td></tr>
+    <tr><td><code>GET /v1/products/{id}</code></td><td>products:read</td></tr>
+    <tr><td><code>PATCH /v1/products/{id}</code> (stock albo stock_delta, price)</td><td>products:write</td></tr>
+</table>
+<p>Błędy: <code>{"error": "kod", "message": "opis"}</code>. 401 oznacza problem z kluczem, 403 brak zakresu,
+404 brak rekordu, 422 złe dane, a 429 przekroczony limit (nagłówek <code>Retry-After</code>).</p>
+
+<h3>Bezpieczeństwo</h3>
+<ul>
+    <li>Klucz wysyłaj tylko w nagłówku <code>Authorization: Bearer</code>. Klucza w adresie URL nie przyjmujemy.</li>
+    <li>Klucz należy do konta panelu: gdy wyłączysz konto, jego klucze przestają działać. Klucz odwołasz jednym kliknięciem.</li>
+    <li>Limity: 120 zapytań na minutę na klucz, z tego najwyżej 30 zmian. 20 nieudanych prób z jednego adresu blokuje go na 15 minut.</li>
+    <li>Każde wywołanie trafia do dziennika na stronie Klucze API (trzymamy go 90 dni). Dziennik nie zawiera treści żądań ani danych klientów.
+        W historii zamówienia zmiana pokazuje się jako „API: nazwa klucza”.</li>
+    <li><code>API_FORCE_OFF=1</code> w pliku <code>.env</code> wyłącza API na stałe, niezależnie od panelu. W wersji demo API jest zawsze wyłączone.</li>
+</ul>
+HTML,
+    ],
 ];

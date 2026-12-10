@@ -96,5 +96,7 @@ curl -X PATCH -H "Authorization: Bearer $KEY" -H "Content-Type: application/json
 Błędy mają postać `{"error": "kod", "message": "opis"}`: 401 (klucz), 403 (`insufficient_scope`), 404, 422 (dane),
 429 (limit, nagłówek `Retry-After`).
 
+Ten sam opis jest w panelu: **System → Baza wiedzy → API dla agentów AI** (`help.php?a=api`).
+
 Kod: `src/Api/` (klucze, operacje, MCP, OpenAPI), wejście `public/api/index.php`, strona `public/admin/api_keys.php`,
 testy `tests/api_http.php`.

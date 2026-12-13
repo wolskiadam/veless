@@ -639,6 +639,10 @@ final class RuleEngine
             return;
         }
         $stored = json_decode((string) ($row['payload'] ?? ''), true);
+        if (\Pase\Services\OrderIndicators::zeroTotal($row, is_array($stored) ? $stored : $payload)) {
+            Logger::info("Automatyzacja (reguła #{$rule['id']}): zamówienie {$wooOrderId} za 0 zł - faktura ani paragon nie są potrzebne.");
+            return;
+        }
         $wants = OrderEvents::wantsInvoice($row, is_array($stored) ? $stored : $payload);
         $this->issueDocument($wooOrderId, $rule, $wants ? 'issue_invoice' : 'create_receipt',
             $wants ? 'normal' : ($receiptType === 'receipt_fiscal' ? 'receipt_fiscal' : 'receipt'));

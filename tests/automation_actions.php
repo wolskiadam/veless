@@ -84,6 +84,8 @@ check($fire('order.imported', 3) === 0 && $doc(3) === [] && $status(3) === 'new'
 check($fire('order.imported', 4) === 0 && $doc(4) === [], 'order that needs shipping untouched');
 check($fire('order.imported', 5) === 0, 'order without the virtual flag and with physical items untouched');
 check($fire('order.imported', 6) === 1 && $doc(6) === ['receipt'], 'Woo order with only virtual items counts as virtual');
+$order(60, ['total' => '0.00', 'line_items' => [['sku' => 'DOSTEP', 'name' => 'Dostęp miesięczny', 'quantity' => 1, 'total' => '0.00', 'total_tax' => '0']]]);
+check($fire('order.imported', 60) === 1 && $doc(60) === [] && $status(60) === 'done', 'order for 0 zł: no receipt or invoice issued, other actions still run');
 
 $calls = count($fake->calls);
 $pdo->exec("UPDATE woo_orders SET pase_status = 'new' WHERE woo_order_id = 1");

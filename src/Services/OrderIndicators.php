@@ -46,6 +46,9 @@ final class OrderIndicators
         if ($invoice['state'] === 'warn' && self::inactive($order, $payload)) {
             // Anulowane / zwrócone zamówienie - nie ma czego fakturować (wystawioną fakturę i tak pokazuje lista i karta).
             $invoice = self::indicator('muted', 'invoice_inactive');
+        } elseif ($invoice['state'] === 'warn' && self::zeroTotal($order, $payload)) {
+            // Zamówienie za 0 zł (np. darmowy dostęp, prezent) - nie ma czego fakturować.
+            $invoice = self::indicator('muted', 'invoice_zero_total');
         }
 
         $shipping = self::indicator('muted', 'shipping_unknown');
@@ -176,7 +179,24 @@ final class OrderIndicators
         if (self::inactive($order, $payload)) {
             return self::indicator('muted', 'receipt_inactive');
         }
+        if (self::zeroTotal($order, $payload)) {
+            // Sprzedaż za 0 zł nie wymaga paragonu (nie ma kwoty do zaewidencjonowania).
+            return self::indicator('muted', 'receipt_zero_total');
+        }
         return self::indicator('warn', 'receipt_missing');
+    }
+
+    /**
+     * Zamówienie za 0 zł - bez faktury i paragonu. Kwota z kolumny woo_orders.total (wszystkie kanały),
+     * a gdy jej nie ma - z danych sklepu (payload total). Brak kwoty to nie zero.
+     */
+    public static function zeroTotal(array $order, array $payload): bool
+    {
+        $total = $order['total'] ?? $payload['total'] ?? null;
+        if ($total === null || $total === '' || !is_numeric($total)) {
+            return false;
+        }
+        return abs((float) $total) < 0.005;
     }
 
     /** Zamówienie anulowane, zwrócone albo nieukończone (status w sklepie lub w CRM) - bez dokumentu sprzedaży. */

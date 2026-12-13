@@ -571,8 +571,9 @@ final class Checks
                 continue;
             }
             $payload = self::payload($row);
-            if (\Pase\Automation\OrderEvents::paymentState($row, $payload) !== 'paid') {
-                continue;
+            if (\Pase\Automation\OrderEvents::paymentState($row, $payload) !== 'paid'
+                || \Pase\Services\OrderIndicators::zeroTotal($row, $payload)) {
+                continue; // za 0 zł nie ma czego fakturować ani ewidencjonować
             }
             $doc->execute([(int) $row['woo_order_id']]);
             if ((int) $doc->fetchColumn() > 0) {

@@ -69,6 +69,10 @@ check($rec($woo, $off) === 'orders.indicator.receipt_missing' && $rec(['status' 
 check($rec($woo, $off, false, true) === 'orders.indicator.receipt_issued' && $rec($woo, null) === 'orders.indicator.receipt_not_needed'
     && $rec($allegro, null) === 'orders.indicator.receipt_not_needed' && $rec($woo, $off, true) === 'orders.indicator.receipt_not_needed', 'Receipt issued / invoice wanted or issued');
 check($rec(['status' => 'cancelled'], null) === 'orders.indicator.receipt_inactive' && $rec([], null, false, false, ['pase_status' => 'refunded']) === 'orders.indicator.receipt_inactive', 'Cancelled or refunded: receipt not needed');
+check($rec($woo, $off, false, false, ['total' => '0.00']) === 'orders.indicator.receipt_zero_total'
+    && $rec(['total' => '0.00', 'status' => 'completed'], null) === 'orders.indicator.receipt_zero_total'
+    && $rec(['total' => '0.01', 'status' => 'completed'], null) === 'orders.indicator.receipt_missing', 'Order for 0 zł: receipt not needed');
+check(OrderIndicators::forOrder(['local_invoice' => null, 'total' => 0], $woo, [])['invoice']['label'] === 'orders.indicator.invoice_zero_total', 'Order for 0 zł: invoice not needed');
 $cancelled = static fn(array $payload, array $order) => OrderIndicators::forOrder($order + ['local_invoice' => null], $payload, [])['invoice'];
 check($cancelled($allegro, ['pase_status' => 'cancelled']) === ['state' => 'muted', 'label' => 'orders.indicator.invoice_inactive']
     && $cancelled(['status' => 'cancelled'] + $woo, [])['label'] === 'orders.indicator.invoice_inactive'

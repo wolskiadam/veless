@@ -126,6 +126,22 @@ final class ZapachyExtension extends AbstractExtension
                 }
                 $go('lista');
             }]);
+        Hooks::addPage('stan_zapisz', ['title' => 'Zapach', 'menu' => false, 'role' => 'editor',
+            'render' => static function (PDO $pdo, array $ctx) use ($store, $go, $user): void {
+                $s = $store();
+                $f = $s->fragrance((string) ($_POST['id'] ?? ''));
+                if ($ctx['post'] && $f !== null) {
+                    $g = Store::num($_POST['stock'] ?? '');
+                    if ($g === null || $g < 0) {
+                        flash('Wpisz stan olejku w gramach (0 albo więcej).', 'err');
+                    } else {
+                        $where = $s->setOilStock($f, $g, $user($ctx));
+                        flash('Stan olejku ' . Store::label($f) . ': ' . U::qty($g, 'g') . ' (' . $where . ').'
+                            . ($g <= 0 && $s->productsOf((string) $f['id']) !== [] && !isset($s->blockedMap()[(string) $f['id']]) ? ' Olejku nie ma - możesz wstrzymać sprzedaż poniżej.' : ''));
+                    }
+                }
+                $go('zapach', ['id' => $f['id'] ?? '']);
+            }]);
         // Wstrzymanie sprzedaży: skończył się olejek -> stan 0 dla wszystkich produktów z tym zapachem (i z powrotem).
         Hooks::addPage('wstrzymaj', ['title' => 'Zapach', 'menu' => false, 'role' => 'editor',
             'render' => static function (PDO $pdo, array $ctx) use ($store, $go, $user): void {

@@ -18,6 +18,14 @@ WordPress „Aroma Helper” (aroma-category) ze sklepu, przeniesiony do CRM. Be
 - **Przypisz do produktów**: propozycje dla produktów bez zapachu, rozpoznane po atrybucie „Zapach” produktu albo po nazwie
   (najdłuższa pasująca nazwa zapachu; dwie różne o tej samej długości = brak propozycji). Zaznacz i przypisz.
 
+## Stan olejku
+
+Na karcie zapachu pole **„Stan olejku … g”** z przyciskiem „Zapisz stan”. Z wtyczką Produkcja zapis to spis z natury
+połączonego olejku (materiał z kategorii Zapach); zapach bez olejku dostaje nowy materiał „Olejek <nazwa>”, więc stan
+jest jeden, a zużycie z partii schodzi samo. Bez Produkcji stan zapisuje się przy zapachu (kolumna `oil_stock`).
+Lista zapachów pokazuje stan w kolumnie „Olejek” (na czerwono przy 0 albo poniżej minimum), a przy 0 g karta podpowiada
+wstrzymanie sprzedaży.
+
 ## Wstrzymanie sprzedaży (skończył się olejek)
 
 Na karcie zapachu przycisk **„⛔ Wstrzymaj sprzedaż (stan 0 dla N)”** ustawia stan CRM 0 dla wszystkich produktów

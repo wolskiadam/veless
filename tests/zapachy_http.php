@@ -319,6 +319,17 @@ try {
     $pl = request($vi, 'admin/production_list.php?ids=503');
     ok(str_contains($pl['body'], 'Zapach: <b>Olejek Sweet Caramel</b>') && str_contains($pl['body'], '>18</text>') && !str_contains($pl['body'], 'Nr zapachu:'), 'Recipe oil shows its fragrance number (in the circle) on the production list');
 
+    // ---- Stan olejku podawany na karcie zapachu (spis z natury w Produkcji; brak olejku = nowy materiał)
+    $r = follow($ola, $post($ola, 'stan_zapisz', ['id' => $frag('Sweet Caramel')['id'], 'stock' => '1 250,5']));
+    ok(str_contains($r['body'], 'Stan olejku #18 Sweet Caramel') && abs($ps->stock((string) $oil['id']) - 1250.5) < 0.001, 'Oil stock from the fragrance card = stock count of the linked oil in Produkcja');
+    ok(str_contains($r['body'], 'name="stock" value="1') && str_contains($r['body'], 'Zapisz stan'), 'Card shows the stock form with the current value');
+    $r = follow($ola, $post($ola, 'stan_zapisz', ['id' => $frag('Gingerbread')['id'], 'stock' => '0']));
+    $gbm = $frag('Gingerbread')['material_id'];
+    ok($gbm !== null && ($ps->material((string) $gbm)['name'] ?? '') === 'Olejek Gingerbread' && $ps->stock((string) $gbm) == 0.0
+        && str_contains($r['body'], 'założony') && str_contains($r['body'], 'Olejku nie ma (0 g)'), 'Fragrance without oil gets a new Produkcja material; 0 g suggests stopping sales');
+    ok(request($vi, $url('stan_zapisz'), ['csrf' => $vcsrf(), 'id' => $frag('Sweet Caramel')['id'], 'stock' => '5'])['status'] === 403
+        && abs($ps->stock((string) $oil['id']) - 1250.5) < 0.001, 'Viewer cannot change oil stock');
+
     // ---- Eksport CSV i powrót tym samym plikiem (przypisania po SKU)
     $exp = request($vi, $url('eksport'));
     ok($exp['status'] === 200 && str_contains($exp['headers'], 'text/csv') && str_starts_with($exp['body'], "\xEF\xBB\xBFnumer;nazwa;")

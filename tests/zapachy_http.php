@@ -330,13 +330,22 @@ try {
     ok(request($vi, $url('stan_zapisz'), ['csrf' => $vcsrf(), 'id' => $frag('Sweet Caramel')['id'], 'stock' => '5'])['status'] === 403
         && abs($ps->stock((string) $oil['id']) - 1250.5) < 0.001, 'Viewer cannot change oil stock');
 
-    // ---- Analiza olejków: stan + sprzedaż (zamówienia z 2026-11-14, więc w 60 dniach, nie w 30)
+    // ---- Analiza olejków: stan + sprzedaż (zamówienia sprzed 40 dni, więc w 60 dniach, nie w 30)
+    $d40 = time() - 40 * 86400;
+    $pdo->prepare('UPDATE woo_orders SET date_created = ? WHERE woo_order_id IN (501, 502, 503)')->execute([gmdate('Y-m-d H:i:s', $d40)]);
+    $plMonth = ['01' => 'sty', '02' => 'lut', '03' => 'mar', '04' => 'kwi', '05' => 'maj', '06' => 'cze', '07' => 'lip', '08' => 'sie', '09' => 'wrz', '10' => 'paź', '11' => 'lis', '12' => 'gru'];
     $an = request($vi, $url('analiza', ['dni' => 60]));
     $ab = $an['body'];
     ok($an['status'] === 200 && str_contains($ab, 'Analiza olejków') && preg_match('~Sweet Caramel</a><div class="zp-alias">zużycie: sprzedaż × receptura \(12 g/szt\.\)</div></td><td[^>]*>1,251\D+kg</td><td class="pr-num">3 szt\.</td>~u', $ab) === 1,
         'Analysis: oil stock, pieces sold with the fragrance (variant + recipe), grams per piece from the recipe');
     ok(strpos($ab, 'Gingerbread</a>') < strpos($ab, 'Sweet Caramel</a>') && str_contains($ab, 'zp-lv empty'), 'Empty oil goes to the top');
     ok(!str_contains(request($vi, $url('analiza', ['dni' => 30]))['body'], '3 szt.'), '30-day period leaves out older orders');
+    $year = request($vi, $url('analiza', ['dni' => 365]))['body'];
+    ok(str_contains($year, 'Sprzedane (rok)') && str_contains($year, '3 szt.'), 'Yearly period shows the whole year of sales');
+    $mo = request($vi, $url('analiza', ['widok' => 'miesiace']))['body'];
+    $moLabel = $plMonth[gmdate('m', $d40)] . ' ' . gmdate('Y', $d40);
+    ok(preg_match('~#18 Sweet Caramel</a></td>.*?title="' . $moLabel . ': 3 szt\.">3</td>~su', $mo) === 1 && str_contains($mo, $plMonth[gmdate('m')] . '<small>' . gmdate('Y')),
+        'Monthly view: pieces per fragrance per month for the last 12 months');
     $only = request($vi, $url('analiza', ['dni' => 60, 'konczace' => 1]))['body'];
     ok(str_contains($only, 'Gingerbread</a>') && !str_contains($only, 'Biała Herbata</a>'), 'Filter: only running-out oils');
 

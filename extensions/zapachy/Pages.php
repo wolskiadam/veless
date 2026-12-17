@@ -128,6 +128,9 @@ final class Pages
         $days = (int) ($_GET['dni'] ?? 30);
         $days = in_array($days, Analysis::PERIODS, true) ? $days : 30;
         $only = isset($_GET['konczace']);
+        if (($_GET['widok'] ?? '') === 'miesiace') {
+            return self::monthly($s, $guess);
+        }
         $rows = (new Analysis($s, $guess))->rows($days);
         $counts = array_count_values(array_column($rows, 'level'));
         $html = U::style() . U::tabs('analiza');
@@ -139,9 +142,10 @@ final class Pages
         $html .= '</div><form class="zp-filter" method="get" action="ext.php"><input type="hidden" name="page" value="zapachy.analiza"><span class="zp-small">Sprzedaż z ostatnich</span>';
         foreach (Analysis::PERIODS as $d) {
             $q = ['dni' => $d] + ($only ? ['konczace' => 1] : []);
-            $html .= '<a class="zp-pg' . ($d === $days ? ' on' : '') . '" href="' . U::h(U::url('analiza', $q)) . '">' . $d . ' dni</a>';
+            $html .= '<a class="zp-pg' . ($d === $days ? ' on' : '') . '" href="' . U::h(U::url('analiza', $q)) . '">' . ($d === 365 ? 'rok' : $d . ' dni') . '</a>';
         }
-        $html .= '<a class="btn secondary" style="margin-left:auto" href="' . U::h(U::url('analiza', ['dni' => $days] + ($only ? [] : ['konczace' => 1]))) . '">'
+        $html .= '<a class="btn secondary" style="margin-left:auto" href="' . U::h(U::url('analiza', ['widok' => 'miesiace'])) . '">Po miesiącach</a>'
+            . '<a class="btn secondary" href="' . U::h(U::url('analiza', ['dni' => $days] + ($only ? [] : ['konczace' => 1]))) . '">'
             . ($only ? 'Pokaż wszystkie' : 'Tylko kończące się') . '</a></form>';
         if ($only) {
             $rows = array_values(array_filter($rows, static fn(array $r) => in_array($r['level'], ['empty', 'low', 'soon'], true)));
@@ -151,7 +155,7 @@ final class Pages
         }
         $label = ['empty' => 'brak', 'low' => 'kończy się', 'soon' => 'niedługo', 'ok' => 'w porządku', 'unknown' => 'podaj stan'];
         $html .= '<div class="card zp-table"><table class="zp-main"><thead><tr><th>Nr</th><th>Zapach</th><th class="pr-num">Stan</th>'
-            . '<th class="pr-num">Sprzedane (' . $days . ' dni)</th><th class="pr-num">Zużycie / tydzień</th><th>Wystarczy na</th></tr></thead><tbody>';
+            . '<th class="pr-num">Sprzedane (' . ($days === 365 ? 'rok' : $days . ' dni') . ')</th><th class="pr-num">Zużycie / tydzień</th><th>Wystarczy na</th></tr></thead><tbody>';
         foreach ($rows as $r) {
             $f = $r['f'];
             $left = $r['days_left'] === null ? ($r['stock'] !== null && $r['stock'] <= 0 ? '0 dni' : '—')
@@ -167,6 +171,49 @@ final class Pages
         $html .= '</tbody></table></div><p class="zp-small">Zużycie liczymy ze sprzedaży i gramów olejku na sztukę z receptury wyrobu w Produkcji (SKU wyrobu = SKU produktu). '
             . 'Gdy żaden sprzedany produkt nie ma receptury, liczymy z olejku zdjętego w partiach. „Kończy się” = zostało na mniej niż 14 dni albo stan jest poniżej minimum olejku.</p>';
         return $html;
+    }
+
+    /** Sprzedaż zapachów po miesiącach (12 ostatnich) - kolor komórki = udział w najlepszym miesiącu tego zapachu. */
+    private static function monthly(Store $s, bool $guess): string
+    {
+        $data = (new Analysis($s, $guess))->monthly(12);
+        $names = ['01' => 'sty', '02' => 'lut', '03' => 'mar', '04' => 'kwi', '05' => 'maj', '06' => 'cze', '07' => 'lip', '08' => 'sie', '09' => 'wrz', '10' => 'paź', '11' => 'lis', '12' => 'gru'];
+        $html = U::style() . U::tabs('analiza') . '<style>.zp-mo td,.zp-mo th{text-align:center;padding:6px 4px;font-family:var(--font-num);font-size:13px;white-space:nowrap}'
+            . '.zp-mo td.n{text-align:left;font-family:inherit}.zp-mo th small{display:block;color:var(--ink-3,#999);font-size:10.5px}.zp-mo td.c{border-radius:6px}'
+            . '.zp-mo td.t{font-weight:700}.zp-mo td.z{color:var(--ink-3,#bbb)}</style>';
+        $html .= '<div class="zp-filter"><p class="zp-small" style="margin:0">Sztuki sprzedane z każdym zapachem w ostatnich 12 miesiącach (bez anulowanych i zwróconych). '
+            . 'Im ciemniejsze pole, tym bliżej najlepszego miesiąca tego zapachu - widać, kiedy zapach ma sezon.</p>'
+            . '<a class="btn secondary" style="margin-left:auto" href="' . U::h(U::url('analiza')) . '">← Stan i zużycie</a></div>';
+        $rows = array_values(array_filter($data['rows'], static fn(array $r) => $r['total'] > 0));
+        if ($rows === []) {
+            return $html . '<div class="card"><p class="zp-small" style="margin:0">Brak sprzedaży z przypisanym zapachem w tym czasie.</p></div>';
+        }
+        $html .= '<div class="card zp-table"><table class="zp-mo"><thead><tr><th style="text-align:left">Zapach</th>';
+        foreach ($data['months'] as $m) {
+            $html .= '<th>' . $names[substr($m, 5, 2)] . '<small>' . substr($m, 0, 4) . '</small></th>';
+        }
+        $html .= '<th>Razem</th></tr></thead><tbody>';
+        $colTotals = [];
+        foreach ($rows as $r) {
+            $max = max($r['by']);
+            $html .= '<tr><td class="n"><a class="zp-name" href="' . U::h(U::url('zapach', ['id' => $r['f']['id']])) . '">' . U::h(Store::label($r['f'])) . '</a></td>';
+            foreach ($data['months'] as $m) {
+                $v = $r['by'][$m] ?? 0;
+                $colTotals[$m] = ($colTotals[$m] ?? 0) + $v;
+                if ($v === 0) {
+                    $html .= '<td class="z">·</td>';
+                    continue;
+                }
+                $a = round(0.12 + 0.68 * $v / $max, 2);
+                $html .= '<td class="c" style="background:rgba(154,91,0,' . $a . ');color:' . ($a > 0.5 ? '#fff' : 'inherit') . '" title="' . U::h($names[substr($m, 5, 2)] . ' ' . substr($m, 0, 4) . ': ' . $v . ' szt.') . '">' . $v . '</td>';
+            }
+            $html .= '<td class="t">' . $r['total'] . '</td></tr>';
+        }
+        $html .= '<tr><td class="n"><b>Razem</b></td>';
+        foreach ($data['months'] as $m) {
+            $html .= '<td class="t">' . ($colTotals[$m] ?? 0) . '</td>';
+        }
+        return $html . '<td class="t">' . array_sum($colTotals) . '</td></tr></tbody></table></div>';
     }
 
     public const PER_PAGE = 50;

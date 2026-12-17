@@ -23,7 +23,7 @@ use PDO;
  */
 final class Store
 {
-    public const SCHEMA = '4';
+    public const SCHEMA = '5';
     /** Klucze wariantu/atrybutu, które oznaczają zapach. */
     private const ATTR_KEYS = ['zapach', 'aromat', 'olejek', 'scent', 'fragrance', 'nuta'];
 
@@ -73,6 +73,12 @@ final class Store
             } catch (\PDOException) {
                 // już jest
             }
+        }
+        // Wersja 5: własny stan olejku (gramy), gdy nie ma wtyczki Produkcja.
+        try {
+            $this->pdo->exec('ALTER TABLE ext_zap_fragrances ADD COLUMN oil_stock DECIMAL(12,3) NULL');
+        } catch (\PDOException) {
+            // już jest
         }
         // Wersja 3: mieszaniny CLP z wersji 2 usunięte (etykieta CLP to teraz gotowy plik przy produkcie, wtyczka Produkcja).
         foreach (['DROP TABLE ext_zap_clp', 'ALTER TABLE ext_zap_links DROP COLUMN clp_id'] as $sql) {
@@ -473,6 +479,52 @@ final class Store
         } catch (\PDOException) {
             return [];
         }
+    }
+
+    // ---------------------------------------------------------------- stan olejku
+
+    /** Czy działa wtyczka Produkcja (wtedy stan olejku prowadzi ona: materiał z kategorii Zapach). */
+    public function productionOn(): bool
+    {
+        return class_exists(\PaseExt\Produkcja\Store::class) && $this->hasProduction();
+    }
+
+    /** Stan olejku w gramach: z Produkcji (połączony olejek), inaczej własny; null = nie podano. */
+    public function oilStock(array $f, ?array $mats = null): ?float
+    {
+        $mats ??= $this->productionScents();
+        $m = $mats[(string) ($f['material_id'] ?? '')] ?? null;
+        if ($m !== null) {
+            return (float) $m['stock'];
+        }
+        return isset($f['oil_stock']) && $f['oil_stock'] !== null ? (float) $f['oil_stock'] : null;
+    }
+
+    /**
+     * Zapisuje stan olejku podany na karcie zapachu. Z wtyczką Produkcja to spis z natury połączonego olejku
+     * (brak olejku = zakładamy „Olejek <nazwa>” w materiałach), bez niej własne pole zapachu.
+     * @return string opis do komunikatu
+     */
+    public function setOilStock(array $f, float $grams, string $user): string
+    {
+        $grams = max(0.0, round($grams, 3));
+        if ($this->productionOn()) {
+            $ps = new \PaseExt\Produkcja\Store($this->pdo);
+            $mid = (string) ($f['material_id'] ?? '');
+            $m = $mid !== '' ? $ps->material($mid) : null;
+            $created = false;
+            if ($m === null) {
+                $m = $ps->saveMaterial(null, ['name' => 'Olejek ' . $f['name'], 'category' => 'zapach', 'unit' => 'g']);
+                $this->update('ext_zap_fragrances', (string) $f['id'], ['material_id' => $m['id'], 'updated_at' => self::now()]);
+                self::$cache = null;
+                $created = true;
+            }
+            $ps->inventory([(string) $m['id'] => (string) $grams], $user);
+            return 'olejek w Produkcji' . ($created ? ' (założony: ' . $m['name'] . ')' : ': ' . $m['name']);
+        }
+        $this->update('ext_zap_fragrances', (string) $f['id'], ['oil_stock' => $grams, 'updated_at' => self::now()]);
+        self::$cache = null;
+        return 'stan przy zapachu';
     }
 
     // ---------------------------------------------------------------- wstrzymanie sprzedaży

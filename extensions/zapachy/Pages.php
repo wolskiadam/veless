@@ -99,7 +99,7 @@ final class Pages
             'na_stronie' => $per !== self::PER_PAGE ? (string) $per : ''], static fn(string $v) => $v !== '');
         $pager = self::pager($keep, $page, $pages, $total, $per);
         $html .= $pager . '<div class="card zp-table"><table class="zp-main"><thead><tr><th>Nr</th><th>Zapach</th><th>Nuty</th>'
-            . ($mats !== [] ? '<th class="pr-num">Olejek</th>' : '') . '<th>Produkty</th></tr></thead><tbody>';
+            . '<th class="pr-num">Olejek</th><th>Produkty</th></tr></thead><tbody>';
         foreach ($rows as $f) {
             $pyr = '';
             foreach (['head_notes' => 'Głowa', 'heart_notes' => 'Serce', 'base_notes' => 'Baza'] as $k => $l) {
@@ -115,7 +115,7 @@ final class Pages
                 . (isset($blocked[$f['id']]) ? '<span class="zp-stop" title="Sprzedaż wstrzymana: produkty z tym zapachem mają stan 0">wstrzymany</span>' : '')
                 . ($sub !== [] ? '<div class="zp-alias">' . U::h(implode(' · ', $sub)) . '</div>' : '') . '</td>'
                 . '<td>' . ($pyr !== '' ? '<dl class="zp-pyr">' . $pyr . '</dl>' : '<span class="zp-small">brak nut</span>') . '</td>'
-                . ($mats !== [] ? '<td class="c-hide">' . self::stock($f, $mats) . '</td>' : '')
+                . '<td class="c-hide">' . self::stock($f, $mats) . '</td>'
                 . '<td class="c-hide">' . ($n > 0 ? '<a href="' . U::h(U::url('zapach', ['id' => $f['id']])) . '#produkty">' . $n . ' ' . self::plural($n, 'produkt', 'produkty', 'produktów') . '</a>' : '<span class="zp-small">—</span>') . '</td></tr>';
         }
         return $html . '</tbody></table></div>' . ($pages > 1 ? $pager : '') . '</div>' . self::liveSearch();
@@ -204,6 +204,10 @@ JS;
     {
         $m = $mats[(string) $f['material_id']] ?? null;
         if ($m === null) {
+            if (isset($f['oil_stock']) && $f['oil_stock'] !== null) {
+                $v = (float) $f['oil_stock'];
+                return '<span class="zp-stock' . ($v <= 0 ? ' low' : '') . '">' . U::h(U::qty($v, 'g')) . '</span>';
+            }
             return '<span class="zp-small">—</span>';
         }
         $low = $m['stock'] <= 0 || ($m['min_stock'] !== null && $m['stock'] < $m['min_stock']);
@@ -272,7 +276,20 @@ JS;
         if ($m !== null) {
             $add('Olejek w Produkcji', '<a href="' . U::h(\Pase\Plugin\Hooks::pageUrl('produkcja.material', ['id' => $m['id']])) . '">' . U::h($m['name']) . '</a> · ' . self::stock($f, $mats));
         }
+        if ($m === null && isset($f['oil_stock']) && $f['oil_stock'] !== null) {
+            $add('Stan olejku', self::stock($f, $mats));
+        }
         $html .= '<div class="card"><strong>Dane</strong>' . ($dl !== '' ? '<dl class="zp-dl" style="margin-top:10px">' . $dl . '</dl>' : '<p class="zp-small">Brak.</p>');
+        if ($ctx['canEdit']) {
+            $cur = $s->oilStock($f, $mats);
+            $html .= '<form method="post" action="' . U::h(U::url('stan_zapisz')) . '" class="zp-filter" style="margin:14px 0 0">' . U::csrf($ctx)
+                . '<input type="hidden" name="id" value="' . U::h($f['id']) . '"><label style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0">'
+                . '<span>Stan olejku</span><input type="text" inputmode="decimal" name="stock" value="' . ($cur === null ? '' : U::h(U::n($cur))) . '" placeholder="np. 850" style="width:110px" required> g</label>'
+                . '<button class="btn secondary" type="submit">Zapisz stan</button></form>'
+                . '<p class="zp-small" style="margin:6px 0 0">' . ($s->productionOn()
+                    ? 'Zapis to spis z natury olejku w Produkcji' . ($m === null ? ' (założę „Olejek ' . U::h($f['name']) . '” w materiałach)' : '') . '. Zużycie z partii schodzi samo.'
+                    : 'Ilość olejku w gramach, którą masz na półce.') . '</p>';
+        }
         if (trim((string) $f['comments']) !== '') {
             $html .= '<p class="zp-small" style="margin:14px 0 4px">Uwagi</p><div class="zp-desc">' . U::h($f['comments']) . '</div>';
         }
@@ -335,11 +352,14 @@ JS;
         if (!$ctx['canEdit'] || $n === 0) {
             return '';
         }
+        $oil = $s->oilStock($f);
+        $empty = $oil !== null && $oil <= 0;
         $msg = 'Ustawić stan 0 dla ' . $n . ' ' . self::plural($n, 'produktu', 'produktów', 'produktów') . ' z zapachem ' . Store::label($f)
             . '? Stan pójdzie do sklepu i na Allegro od razu, a na Erli, InPost i TikTok przy najbliższej synchronizacji. Poprzednie stany zapamiętam, żeby można je było przywrócić.';
         return '<div class="zp-actions" style="margin:-4px 0 16px"><form method="post" action="' . U::h(U::url('wstrzymaj')) . '" onsubmit="return confirm(' . U::h(json_encode($msg, JSON_UNESCAPED_UNICODE)) . ')">' . $hidden
             . '<button class="btn secondary" type="submit" title="Skończył się olejek: stan 0 dla wszystkich produktów z tym zapachem">⛔ Wstrzymaj sprzedaż (stan 0 dla ' . $n . ')</button></form>'
-            . '<span class="zp-small">Skończył się olejek? Jednym kliknięciem zablokujesz wszystkie produkty z tym zapachem.</span></div>';
+            . ($empty ? '<span class="zp-stock low">Olejku nie ma (0 g), a produkty dalej są w sprzedaży.</span>'
+                : '<span class="zp-small">Skończył się olejek? Jednym kliknięciem zablokujesz wszystkie produkty z tym zapachem.</span>') . '</div>';
     }
 
     private static function productPicker(Store $s, array $ctx, array $f, string $find): string

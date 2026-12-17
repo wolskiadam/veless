@@ -319,7 +319,7 @@ JS;
                 $when = $b['at'];
             }
             $html = '<div class="zp-block"><div><b>Sprzedaż wstrzymana</b> od ' . U::h($when) . ($b['by'] !== '' ? ' (' . U::h($b['by']) . ')' : '')
-                . '. Produkty z tym zapachem mają stan 0 w CRM, w sklepie i na Allegro.</div>';
+                . '. Produkty z tym zapachem mają stan 0 w CRM i we wszystkich kanałach sprzedaży (sklep, Allegro, Erli, InPost, TikTok).</div>';
             if ($ctx['canEdit']) {
                 $html .= '<div class="zp-actions">';
                 $extra = $n - $b['n'];
@@ -336,7 +336,7 @@ JS;
             return '';
         }
         $msg = 'Ustawić stan 0 dla ' . $n . ' ' . self::plural($n, 'produktu', 'produktów', 'produktów') . ' z zapachem ' . Store::label($f)
-            . '? Stan pójdzie do sklepu i na Allegro. Poprzednie stany zapamiętam, żeby można je było przywrócić.';
+            . '? Stan pójdzie do sklepu i na Allegro od razu, a na Erli, InPost i TikTok przy najbliższej synchronizacji. Poprzednie stany zapamiętam, żeby można je było przywrócić.';
         return '<div class="zp-actions" style="margin:-4px 0 16px"><form method="post" action="' . U::h(U::url('wstrzymaj')) . '" onsubmit="return confirm(' . U::h(json_encode($msg, JSON_UNESCAPED_UNICODE)) . ')">' . $hidden
             . '<button class="btn secondary" type="submit" title="Skończył się olejek: stan 0 dla wszystkich produktów z tym zapachem">⛔ Wstrzymaj sprzedaż (stan 0 dla ' . $n . ')</button></form>'
             . '<span class="zp-small">Skończył się olejek? Jednym kliknięciem zablokujesz wszystkie produkty z tym zapachem.</span></div>';

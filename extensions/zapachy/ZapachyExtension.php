@@ -139,7 +139,7 @@ final class ZapachyExtension extends AbstractExtension
                         $changed = $s->blockSale((string) $f['id'], $user($ctx));
                         self::pushStock($pdo, $changed, 'zapach-stop');
                         flash('Sprzedaż ' . Store::label($f) . ' wstrzymana: stan 0 dla ' . $all . ' ' . Pages::plural($all, 'produktu', 'produktów', 'produktów')
-                            . (count($changed) < $all ? ' (' . ($all - count($changed)) . ' już miało 0)' : '') . '. Stan idzie do sklepu i na Allegro.');
+                            . (count($changed) < $all ? ' (' . ($all - count($changed)) . ' już miało 0)' : '') . '. Sklep i Allegro dostają stan od razu, Erli, InPost i TikTok przy najbliższej synchronizacji (kilka minut).');
                     }
                 }
                 $go('zapach', ['id' => $f['id'] ?? '']);

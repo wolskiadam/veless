@@ -21,7 +21,7 @@ WordPress „Aroma Helper” (aroma-category) ze sklepu, przeniesiony do CRM. Be
 ## Wstrzymanie sprzedaży (skończył się olejek)
 
 Na karcie zapachu przycisk **„⛔ Wstrzymaj sprzedaż (stan 0 dla N)”** ustawia stan CRM 0 dla wszystkich produktów
-przypisanych do zapachu (także zestawów z tym zapachem) i wysyła go do sklepu i na Allegro (jak ręczna zmiana stanu;
+przypisanych do zapachu (także zestawów z tym zapachem) i wysyła go do sklepu i na Allegro od razu (jak ręczna zmiana stanu; Erli, InPost vonHalsky i TikTok biorą stan CRM przy swojej synchronizacji co kilka minut;
 sklep dostaje stan tylko, gdy CRM jest źródłem stanów). Stare stany zapamiętujemy (tabela `ext_zap_blocks`).
 Karta pokazuje czerwony pasek „Sprzedaż wstrzymana”, lista zapachów plakietkę „wstrzymany”, a lista produktów stan każdego.
 

@@ -34,21 +34,13 @@ final class Analysis
         $recipe = $this->recipeGrams();
         $sold = [];      // fid => sztuki
         $known = [];     // fid => [sztuki z recepturą, gramy]
-        $memo = [];
         foreach ($this->orderLines($since) as $it) {
             $qty = (int) ($it['quantity'] ?? 0);
             if ($qty <= 0) {
                 continue;
             }
             $sku = (string) ($it['sku'] ?? '');
-            $attrs = Pages::lineAttrs($it);
-            $key = $sku . "\x1f" . json_encode($attrs) . "\x1f" . ($it['name'] ?? '') . "\x1f" . (int) ($it['product_id'] ?? 0);
-            // Ta sama pozycja powtarza się w wielu zamówieniach - zapach liczymy raz (rok sprzedaży = tysiące pozycji).
-            $frags = $memo[$key] ??= $this->s->resolve($sku, $attrs, (string) ($it['name'] ?? ''), (int) ($it['product_id'] ?? 0) ?: null);
-            if (!$this->guess) {
-                $frags = array_values(array_filter($frags, static fn(array $f) => $f['how'] === 'product'));
-            }
-            foreach ($frags as $f) {
+            foreach ($this->fragsOf($it) as $f) {
                 $fid = (string) $f['id'];
                 $sold[$fid] = ($sold[$fid] ?? 0) + $qty;
                 $g = $recipe[mb_strtolower(trim($sku))][(string) $f['material_id']] ?? null;
@@ -93,11 +85,61 @@ final class Analysis
         return $out;
     }
 
+    /** @var array<string,list<array<string,mixed>>> */
+    private array $memo = [];
+
+    /** Zapachy pozycji zamówienia (jak przy pakowaniu). @return list<array<string,mixed>> */
+    private function fragsOf(array $it): array
+    {
+        $sku = (string) ($it['sku'] ?? '');
+        $attrs = Pages::lineAttrs($it);
+        $key = $sku . "\x1f" . json_encode($attrs) . "\x1f" . ($it['name'] ?? '') . "\x1f" . (int) ($it['product_id'] ?? 0);
+        // Ta sama pozycja powtarza się w wielu zamówieniach - zapach liczymy raz (rok sprzedaży = tysiące pozycji).
+        if (!isset($this->memo[$key])) {
+            $frags = $this->s->resolve($sku, $attrs, (string) ($it['name'] ?? ''), (int) ($it['product_id'] ?? 0) ?: null);
+            $this->memo[$key] = $this->guess ? $frags : array_values(array_filter($frags, static fn(array $f) => $f['how'] === 'product'));
+        }
+        return $this->memo[$key];
+    }
+
+    /**
+     * Sprzedaż po miesiącach (sezonowość): ostatnie $months miesięcy łącznie z bieżącym.
+     * @return array{months:list<string>,rows:list<array{f:array<string,mixed>,by:array<string,int>,total:int}>}
+     */
+    public function monthly(int $months = 12): array
+    {
+        $months = max(1, min(24, $months));
+        $first = new \DateTimeImmutable(gmdate('Y-m-01'));
+        $first = $first->modify('-' . ($months - 1) . ' months');
+        $list = [];
+        for ($i = 0; $i < $months; $i++) {
+            $list[] = $first->modify('+' . $i . ' months')->format('Y-m');
+        }
+        $by = [];
+        foreach ($this->orderLines($first->format('Y-m-d 00:00:00')) as $it) {
+            $qty = (int) ($it['quantity'] ?? 0);
+            $mo = (string) ($it['_month'] ?? '');
+            if ($qty <= 0 || !in_array($mo, $list, true)) {
+                continue;
+            }
+            foreach ($this->fragsOf($it) as $f) {
+                $by[(string) $f['id']][$mo] = ($by[(string) $f['id']][$mo] ?? 0) + $qty;
+            }
+        }
+        $rows = [];
+        foreach ($this->s->allFragrances() as $f) {
+            $b = $by[(string) $f['id']] ?? [];
+            $rows[] = ['f' => $f, 'by' => $b, 'total' => array_sum($b)];
+        }
+        usort($rows, static fn(array $a, array $b): int => $b['total'] <=> $a['total']);
+        return ['months' => $list, 'rows' => $rows];
+    }
+
     /** Pozycje zamówień od $since (bez koszyka, anulowanych i zwróconych). @return list<array<string,mixed>> */
     private function orderLines(string $since): array
     {
         try {
-            $rows = $this->s->all("SELECT payload, local_items FROM woo_orders WHERE date_created >= ? AND lifecycle <> 'trashed'
+            $rows = $this->s->all("SELECT payload, local_items, date_created FROM woo_orders WHERE date_created >= ? AND lifecycle <> 'trashed'
                 AND (pase_status IS NULL OR pase_status NOT IN ('cancelled', 'refunded'))", [$since]);
         } catch (\PDOException) {
             return [];
@@ -111,7 +153,7 @@ final class Analysis
                 }
             }
             foreach (OrderMerge::items($r) as $it) {
-                $out[] = $it;
+                $out[] = $it + ['_month' => substr((string) $r['date_created'], 0, 7)];
             }
         }
         return $out;

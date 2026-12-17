@@ -151,6 +151,11 @@ a.zp-pg:hover{border-color:var(--accent)}.zp-pg.on{background:var(--ink);color:v
 .zp-per{margin-left:auto}.zp-per a{color:var(--ink-2,#555)}
 .zp-stock{font-family:var(--font-num);white-space:nowrap}
 .zp-stock.low{color:var(--danger-ink,#b42318);font-weight:600}
+.zp-stop{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;background:var(--danger-bg,#fdecea);color:var(--danger-ink,#b42318);font-size:11.5px;font-weight:600;vertical-align:middle;white-space:nowrap}
+.zp-block{display:flex;gap:10px 16px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin:0 0 16px;padding:12px 16px;border-radius:12px;background:var(--danger-bg,#fdecea);color:var(--danger-ink,#b42318)}
+.zp-block form{margin:0}
+.zp-list .zp-qty{font-family:var(--font-num);color:var(--ink-3,#888);font-size:13px;white-space:nowrap;margin-left:auto;padding:0 8px}
+.zp-list .zp-qty.zero{color:var(--danger-ink,#b42318);font-weight:600}
 .zp-form{display:flex;flex-direction:column;gap:14px;max-width:900px}
 .zp-form label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--ink-2);font-weight:600}
 .zp-form label small{font-weight:400;color:var(--ink-3)}

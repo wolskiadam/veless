@@ -31,6 +31,7 @@ final class Pages
 
         $rows = $s->search($q, $note, $cat, $archived);
         $counts = $s->productCounts();
+        $blocked = $s->blockedMap();
         $cats = $s->noteCategories();
         $mats = $s->productionScents();
         $linked = count(array_filter($all, static fn(array $f) => ($counts[$f['id']] ?? 0) > 0));
@@ -111,6 +112,7 @@ final class Pages
             $n = $counts[$f['id']] ?? 0;
             $html .= '<tr><td class="c-no">' . U::no($f) . '</td>'
                 . '<td><a class="zp-name" href="' . U::h(U::url('zapach', ['id' => $f['id']])) . '">' . U::h($f['name']) . '</a>'
+                . (isset($blocked[$f['id']]) ? '<span class="zp-stop" title="Sprzedaż wstrzymana: produkty z tym zapachem mają stan 0">wstrzymany</span>' : '')
                 . ($sub !== [] ? '<div class="zp-alias">' . U::h(implode(' · ', $sub)) . '</div>' : '') . '</td>'
                 . '<td>' . ($pyr !== '' ? '<dl class="zp-pyr">' . $pyr . '</dl>' : '<span class="zp-small">brak nut</span>') . '</td>'
                 . ($mats !== [] ? '<td class="c-hide">' . self::stock($f, $mats) . '</td>' : '')
@@ -225,7 +227,7 @@ JS;
                 . '<form method="post" action="' . U::h(U::url('usun')) . '" onsubmit="return confirm(\'Usunąć zapach i jego przypisania do produktów?\')">' . U::csrf($ctx)
                 . '<input type="hidden" name="id" value="' . U::h($f['id']) . '"><button class="btn secondary" type="submit" style="color:var(--danger-ink)">Usuń</button></form></div>';
         }
-        $html .= '</div><div class="zp-two">';
+        $html .= '</div>' . self::saleBlock($s, $ctx, $f) . '<div class="zp-two">';
 
         // Nuty
         $pyr = '';
@@ -278,13 +280,15 @@ JS;
 
         // Produkty
         $products = $s->productsOf((string) $f['id']);
-        $html .= '<div class="card" id="produkty" style="margin-top:18px"><strong>Produkty z tym zapachem (' . count($products) . ')</strong>';
+        $html .= '<div class="card" id="produkty" style="margin-top:18px"><strong>Produkty z tym zapachem (' . count($products) . ')</strong>'
+            . ($products !== [] ? '<span class="zp-small"> · stan w CRM obok produktu</span>' : '');
         if ($products === []) {
             $html .= '<p class="zp-small">Jeszcze żaden. Znajdź produkt poniżej albo przypisz zapach na karcie produktu w Magazynie.</p>';
         } else {
             $html .= '<ul class="zp-list" style="margin-top:8px">';
             foreach ($products as $p) {
-                $html .= '<li><span><a href="product_view.php?id=' . (int) $p['id'] . '">' . U::h($p['name']) . '</a> <span class="zp-small">' . U::h($p['sku']) . '</span></span>'
+                $qty = $p['pase_stock'] === null ? '' : '<span class="zp-qty' . ((int) $p['pase_stock'] === 0 ? ' zero' : '') . '">' . (int) $p['pase_stock'] . ' szt.</span>';
+                $html .= '<li><span><a href="product_view.php?id=' . (int) $p['id'] . '">' . U::h($p['name']) . '</a> <span class="zp-small">' . U::h($p['sku']) . '</span></span>' . $qty
                     . ($ctx['canEdit'] ? '<form method="post" action="' . U::h(U::url('odlacz')) . '">' . U::csrf($ctx) . '<input type="hidden" name="id" value="' . U::h($f['id']) . '">'
                         . '<input type="hidden" name="product_id" value="' . (int) $p['id'] . '"><button class="zp-x" type="submit" title="Odłącz">✕</button></form>' : '') . '</li>';
             }
@@ -300,6 +304,42 @@ JS;
             }
         }
         return $html . '</div>';
+    }
+
+    /** Pasek „Sprzedaż wstrzymana” albo przycisk wstrzymania (stan 0 dla wszystkich produktów z tym zapachem). */
+    private static function saleBlock(Store $s, array $ctx, array $f): string
+    {
+        $b = $s->blockedMap()[(string) $f['id']] ?? null;
+        $n = count($s->productsOf((string) $f['id']));
+        $hidden = U::csrf($ctx) . '<input type="hidden" name="id" value="' . U::h($f['id']) . '">';
+        if ($b !== null) {
+            try {
+                $when = (new \DateTime($b['at'], new \DateTimeZone('UTC')))->setTimezone(new \DateTimeZone('Europe/Warsaw'))->format('d.m.Y H:i');
+            } catch (\Exception) {
+                $when = $b['at'];
+            }
+            $html = '<div class="zp-block"><div><b>Sprzedaż wstrzymana</b> od ' . U::h($when) . ($b['by'] !== '' ? ' (' . U::h($b['by']) . ')' : '')
+                . '. Produkty z tym zapachem mają stan 0 w CRM, w sklepie i na Allegro.</div>';
+            if ($ctx['canEdit']) {
+                $html .= '<div class="zp-actions">';
+                $extra = $n - $b['n'];
+                if ($extra > 0) {
+                    $html .= '<form method="post" action="' . U::h(U::url('wstrzymaj')) . '">' . $hidden
+                        . '<button class="btn secondary" type="submit">Wstrzymaj też ' . $extra . ' ' . self::plural($extra, 'nowy', 'nowe', 'nowych') . '</button></form>';
+                }
+                $html .= '<form method="post" action="' . U::h(U::url('przywroc')) . '" onsubmit="return confirm(\'Przywrócić stany sprzed wstrzymania?\')">' . $hidden
+                    . '<button class="btn" type="submit">Zapach jest - przywróć stany</button></form></div>';
+            }
+            return $html . '</div>';
+        }
+        if (!$ctx['canEdit'] || $n === 0) {
+            return '';
+        }
+        $msg = 'Ustawić stan 0 dla ' . $n . ' ' . self::plural($n, 'produktu', 'produktów', 'produktów') . ' z zapachem ' . Store::label($f)
+            . '? Stan pójdzie do sklepu i na Allegro. Poprzednie stany zapamiętam, żeby można je było przywrócić.';
+        return '<div class="zp-actions" style="margin:-4px 0 16px"><form method="post" action="' . U::h(U::url('wstrzymaj')) . '" onsubmit="return confirm(' . U::h(json_encode($msg, JSON_UNESCAPED_UNICODE)) . ')">' . $hidden
+            . '<button class="btn secondary" type="submit" title="Skończył się olejek: stan 0 dla wszystkich produktów z tym zapachem">⛔ Wstrzymaj sprzedaż (stan 0 dla ' . $n . ')</button></form>'
+            . '<span class="zp-small">Skończył się olejek? Jednym kliknięciem zablokujesz wszystkie produkty z tym zapachem.</span></div>';
     }
 
     private static function productPicker(Store $s, array $ctx, array $f, string $find): string

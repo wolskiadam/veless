@@ -126,6 +126,38 @@ final class ZapachyExtension extends AbstractExtension
                 }
                 $go('lista');
             }]);
+        // Wstrzymanie sprzedaży: skończył się olejek -> stan 0 dla wszystkich produktów z tym zapachem (i z powrotem).
+        Hooks::addPage('wstrzymaj', ['title' => 'Zapach', 'menu' => false, 'role' => 'editor',
+            'render' => static function (PDO $pdo, array $ctx) use ($store, $go, $user): void {
+                $s = $store();
+                $f = $s->fragrance((string) ($_POST['id'] ?? ''));
+                if ($ctx['post'] && $f !== null) {
+                    $all = count($s->productsOf((string) $f['id']));
+                    if ($all === 0) {
+                        flash('Ten zapach nie ma przypisanych produktów - nie ma czego wstrzymać.', 'err');
+                    } else {
+                        $changed = $s->blockSale((string) $f['id'], $user($ctx));
+                        self::pushStock($pdo, $changed, 'zapach-stop');
+                        flash('Sprzedaż ' . Store::label($f) . ' wstrzymana: stan 0 dla ' . $all . ' ' . Pages::plural($all, 'produktu', 'produktów', 'produktów')
+                            . (count($changed) < $all ? ' (' . ($all - count($changed)) . ' już miało 0)' : '') . '. Stan idzie do sklepu i na Allegro.');
+                    }
+                }
+                $go('zapach', ['id' => $f['id'] ?? '']);
+            }]);
+        Hooks::addPage('przywroc', ['title' => 'Zapach', 'menu' => false, 'role' => 'editor',
+            'render' => static function (PDO $pdo, array $ctx) use ($store, $go): void {
+                $s = $store();
+                $f = $s->fragrance((string) ($_POST['id'] ?? ''));
+                if ($ctx['post'] && $f !== null) {
+                    $r = $s->restoreSale((string) $f['id']);
+                    self::pushStock($pdo, $r['restored'], 'zapach-start');
+                    $n = count($r['restored']);
+                    flash('Sprzedaż ' . Store::label($f) . ' przywrócona' . ($n > 0 ? ': wrócił stan sprzed wstrzymania w ' . $n . ' ' . Pages::plural($n, 'produkcie', 'produktach', 'produktach') : '') . '.'
+                        . ($r['kept'] !== [] ? ' Na 0 zostaje ' . count($r['kept']) . ' (mają też inny wstrzymany zapach).' : '')
+                        . ($r['changed'] !== [] ? ' Bez zmian ' . count($r['changed']) . ' (ktoś w międzyczasie zmienił im stan).' : ''));
+                }
+                $go('zapach', ['id' => $f['id'] ?? '']);
+            }]);
         Hooks::addPage('odlacz', ['title' => 'Zapach', 'menu' => false, 'role' => 'editor',
             'render' => static function (PDO $pdo, array $ctx) use ($store, $go): void {
                 $id = (string) ($_POST['id'] ?? '');
@@ -321,6 +353,23 @@ final class ZapachyExtension extends AbstractExtension
             }
             return $details;
         }, 20);
+    }
+
+    /** Wysyła nowy stan do sklepu i ofert Allegro (handler sam sprawdzi, czy CRM jest źródłem stanu). @param int[] $ids */
+    private static function pushStock(PDO $pdo, array $ids, string $why): void
+    {
+        if ($ids === []) {
+            return;
+        }
+        try {
+            $queue = new \Pase\Queue\Queue($pdo);
+            $batch = substr((string) microtime(true), -8);
+            foreach ($ids as $pid) {
+                $queue->enqueue('woo.stock.push', ['product_id' => (int) $pid], 'woo.stock.push:' . (int) $pid . ':' . $why . ':' . $batch);
+            }
+        } catch (\Throwable) {
+            // bez kolejki (np. test) stan zostaje w CRM
+        }
     }
 
     /** Pozycje, których produkt (po SKU) ma przypisany zapach. */

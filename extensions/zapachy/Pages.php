@@ -121,6 +121,54 @@ final class Pages
         return $html . '</tbody></table></div>' . ($pages > 1 ? $pager : '') . '</div>' . self::liveSearch();
     }
 
+    // ---------------------------------------------------------------- analiza olejków
+
+    public static function analysis(Store $s, array $ctx, bool $guess): string
+    {
+        $days = (int) ($_GET['dni'] ?? 30);
+        $days = in_array($days, Analysis::PERIODS, true) ? $days : 30;
+        $only = isset($_GET['konczace']);
+        $rows = (new Analysis($s, $guess))->rows($days);
+        $counts = array_count_values(array_column($rows, 'level'));
+        $html = U::style() . U::tabs('analiza');
+        $html .= '<div class="zp-top"><p>Stan olejków i sprzedaż świec z każdym zapachem. Na górze te, które skończą się najszybciej.</p></div>';
+        $html .= '<div class="zp-cards">';
+        foreach (['empty' => 'Brak olejku', 'low' => 'Kończy się (do 14 dni)', 'soon' => 'Do 30 dni', 'unknown' => 'Bez podanego stanu'] as $k => $l) {
+            $html .= '<div class="card stat"><div class="zp-small">' . $l . '</div><div class="num">' . (int) ($counts[$k] ?? 0) . '</div></div>';
+        }
+        $html .= '</div><form class="zp-filter" method="get" action="ext.php"><input type="hidden" name="page" value="zapachy.analiza"><span class="zp-small">Sprzedaż z ostatnich</span>';
+        foreach (Analysis::PERIODS as $d) {
+            $q = ['dni' => $d] + ($only ? ['konczace' => 1] : []);
+            $html .= '<a class="zp-pg' . ($d === $days ? ' on' : '') . '" href="' . U::h(U::url('analiza', $q)) . '">' . $d . ' dni</a>';
+        }
+        $html .= '<a class="btn secondary" style="margin-left:auto" href="' . U::h(U::url('analiza', ['dni' => $days] + ($only ? [] : ['konczace' => 1]))) . '">'
+            . ($only ? 'Pokaż wszystkie' : 'Tylko kończące się') . '</a></form>';
+        if ($only) {
+            $rows = array_values(array_filter($rows, static fn(array $r) => in_array($r['level'], ['empty', 'low', 'soon'], true)));
+        }
+        if ($rows === []) {
+            return $html . '<div class="card"><p class="zp-small" style="margin:0">' . ($only ? 'Nic się nie kończy.' : 'Brak zapachów.') . '</p></div>';
+        }
+        $label = ['empty' => 'brak', 'low' => 'kończy się', 'soon' => 'niedługo', 'ok' => 'w porządku', 'unknown' => 'podaj stan'];
+        $html .= '<div class="card zp-table"><table class="zp-main"><thead><tr><th>Nr</th><th>Zapach</th><th class="pr-num">Stan</th>'
+            . '<th class="pr-num">Sprzedane (' . $days . ' dni)</th><th class="pr-num">Zużycie / tydzień</th><th>Wystarczy na</th></tr></thead><tbody>';
+        foreach ($rows as $r) {
+            $f = $r['f'];
+            $left = $r['days_left'] === null ? ($r['stock'] !== null && $r['stock'] <= 0 ? '0 dni' : '—')
+                : ($r['days_left'] >= 365 ? 'ponad rok' : (int) floor($r['days_left']) . ' dni');
+            $html .= '<tr><td class="c-no">' . U::no($f) . '</td>'
+                . '<td><a class="zp-name" href="' . U::h(U::url('zapach', ['id' => $f['id']])) . '">' . U::h($f['name']) . '</a>'
+                . ($r['source'] !== '' ? '<div class="zp-alias">zużycie: ' . U::h($r['source']) . '</div>' : '') . '</td>'
+                . '<td class="pr-num zp-stock">' . ($r['stock'] === null ? '<span class="zp-small">—</span>' : U::h(U::qty($r['stock'], 'g'))) . '</td>'
+                . '<td class="pr-num">' . ($r['sold'] > 0 ? $r['sold'] . ' szt.' : '<span class="zp-small">0</span>') . '</td>'
+                . '<td class="pr-num">' . ($r['per_day'] !== null ? U::h(U::qty($r['per_day'] * 7, 'g')) : '<span class="zp-small">—</span>') . '</td>'
+                . '<td><span class="zp-lv ' . $r['level'] . '">' . $label[$r['level']] . '</span> <span class="zp-small">' . $left . '</span></td></tr>';
+        }
+        $html .= '</tbody></table></div><p class="zp-small">Zużycie liczymy ze sprzedaży i gramów olejku na sztukę z receptury wyrobu w Produkcji (SKU wyrobu = SKU produktu). '
+            . 'Gdy żaden sprzedany produkt nie ma receptury, liczymy z olejku zdjętego w partiach. „Kończy się” = zostało na mniej niż 14 dni albo stan jest poniżej minimum olejku.</p>';
+        return $html;
+    }
+
     public const PER_PAGE = 50;
 
     /** Liczba zapachów na stronie z adresu (25, 50, 100 albo 0 = wszystkie). */

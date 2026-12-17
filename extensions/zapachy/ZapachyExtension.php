@@ -52,6 +52,8 @@ final class ZapachyExtension extends AbstractExtension
         // ---- Strony
         Hooks::addPage('lista', ['title' => 'Zapachy', 'desc' => 'Olejki, nuty i miejsca na półce', 'section' => 'Produkty', 'group' => 'catalog', 'role' => 'viewer',
             'render' => static fn(PDO $pdo, array $ctx): string => Pages::list($store(), $ctx)]);
+        Hooks::addPage('analiza', ['title' => 'Analiza olejków', 'menu' => false, 'role' => 'viewer',
+            'render' => static fn(PDO $pdo, array $ctx): string => Pages::analysis($store(), $ctx, $guess())]);
         Hooks::addPage('nuty', ['title' => 'Nuty zapachowe', 'menu' => false, 'role' => 'viewer',
             'render' => static fn(PDO $pdo, array $ctx): string => Pages::notes($store(), $ctx)]);
         Hooks::addPage('przypisz', ['title' => 'Zapachy produktów', 'menu' => false, 'role' => 'viewer',

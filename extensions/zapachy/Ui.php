@@ -85,7 +85,7 @@ final class Ui
     /** Zakładki wtyczki nad treścią. */
     public static function tabs(string $active): string
     {
-        $tabs = ['lista' => 'Zapachy', 'nuty' => 'Nuty', 'przypisz' => 'Przypisz do produktów'];
+        $tabs = ['lista' => 'Zapachy', 'analiza' => 'Analiza olejków', 'nuty' => 'Nuty', 'przypisz' => 'Przypisz do produktów'];
         $html = '<nav class="zp-tabs">';
         foreach ($tabs as $k => $label) {
             $html .= '<a class="' . ($k === $active ? 'on' : '') . '" href="' . self::h(self::url($k)) . '">' . $label . '</a>';
@@ -151,6 +151,9 @@ a.zp-pg:hover{border-color:var(--accent)}.zp-pg.on{background:var(--ink);color:v
 .zp-per{margin-left:auto}.zp-per a{color:var(--ink-2,#555)}
 .zp-stock{font-family:var(--font-num);white-space:nowrap}
 .zp-stock.low{color:var(--danger-ink,#b42318);font-weight:600}
+.zp-lv{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
+.zp-lv.empty,.zp-lv.low{background:var(--danger-bg,#fdecea);color:var(--danger-ink,#b42318)}
+.zp-lv.soon{background:#fdf3e1;color:#9a5b00}.zp-lv.ok{background:#e9f5ec;color:#1f7a3a}.zp-lv.unknown{background:var(--surface-2,#f1f0ec);color:var(--ink-3,#888)}
 .zp-stop{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;background:var(--danger-bg,#fdecea);color:var(--danger-ink,#b42318);font-size:11.5px;font-weight:600;vertical-align:middle;white-space:nowrap}
 .zp-block{display:flex;gap:10px 16px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin:0 0 16px;padding:12px 16px;border-radius:12px;background:var(--danger-bg,#fdecea);color:var(--danger-ink,#b42318)}
 .zp-block form{margin:0}

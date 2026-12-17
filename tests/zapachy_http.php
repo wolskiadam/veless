@@ -331,6 +331,32 @@ try {
     ok(str_contains($r['body'], 'nowe zapachy 0') && str_contains($r['body'], 'Przypisano do produktów: 1') && $count() === 7
         && (int) $pdo->query('SELECT COUNT(*) FROM ext_zap_links WHERE product_id = 2')->fetchColumn() === 1, 'Re-import of the export restores links by SKU, no duplicates');
 
+    // ---- Wstrzymanie sprzedaży po zapachu (skończył się olejek): stan 0 dla wszystkich produktów, potem przywrócenie
+    $sc = $frag('Sweet Caramel');
+    $gb = $frag('Gingerbread');
+    $lnk = $pdo->prepare("INSERT OR IGNORE INTO ext_zap_links (product_id, fragrance_id, created_by, created_at) VALUES (?, ?, 'test', '2026-12-17')");
+    foreach ([[1, $sc['id']], [2, $sc['id']], [1, $gb['id']]] as [$pid, $fid]) { $lnk->execute([$pid, $fid]); }
+    $stock = static fn(int $id): ?int => ($v = $pdo->query('SELECT pase_stock FROM products WHERE id = ' . $id)->fetchColumn()) === null ? null : (int) $v;
+    $pdo->exec('UPDATE products SET pase_stock = 5 WHERE id = 1');
+    $pdo->exec('UPDATE products SET pase_stock = 4 WHERE id = 2');
+    $card = request($ola, $url('zapach', ['id' => $sc['id']]));
+    ok(str_contains($card['body'], 'Wstrzymaj sprzedaż (stan 0 dla 2)') && str_contains($card['body'], '4 szt.'), 'Card offers stopping sales for all products with the fragrance and shows their stock');
+    ok(!str_contains(request($vi, $url('zapach', ['id' => $sc['id']]))['body'], 'Wstrzymaj sprzedaż'), 'Viewer does not get the stop button');
+    ok(request($vi, $url('wstrzymaj'), ['csrf' => $vcsrf(), 'id' => $sc['id']])['status'] === 403 && $stock(2) === 4, 'Viewer cannot stop sales');
+    $r = follow($ola, $post($ola, 'wstrzymaj', ['id' => $sc['id']]));
+    ok(str_contains($r['body'], 'wstrzymana: stan 0 dla 2 produktów') && str_contains($r['body'], 'Sprzedaż wstrzymana') && $stock(1) === 0 && $stock(2) === 0, 'Stop sets stock 0 for every product with the fragrance');
+    ok(str_contains(request($vi, $url('lista'))['body'], 'zp-stop'), 'List marks the stopped fragrance');
+    follow($ola, $post($ola, 'wstrzymaj', ['id' => $gb['id']]));
+    $r = follow($ola, $post($ola, 'przywroc', ['id' => $sc['id']]));
+    ok(str_contains($r['body'], 'przywrócona') && $stock(2) === 4 && $stock(1) === 0 && str_contains($r['body'], 'Na 0 zostaje 1'), 'Restore brings back old stock; a set with another stopped fragrance stays at 0');
+    follow($ola, $post($ola, 'przywroc', ['id' => $gb['id']]));
+    ok($stock(1) === 5, 'Restoring the second fragrance brings back the stock from before the first stop');
+    follow($ola, $post($ola, 'wstrzymaj', ['id' => $sc['id']]));
+    $pdo->exec('UPDATE products SET pase_stock = 7 WHERE id = 2');
+    $r = follow($ola, $post($ola, 'przywroc', ['id' => $sc['id']]));
+    ok($stock(2) === 7 && $stock(1) === 5 && str_contains($r['body'], 'Bez zmian 1') && !str_contains($r['body'], 'Sprzedaż wstrzymana'), 'Stock changed meanwhile is left alone');
+    $pdo->prepare('DELETE FROM ext_zap_links WHERE product_id = 1 AND fragrance_id = ?')->execute([$sc['id']]);
+
     // ---- Archiwum i usuwanie
     follow($ola, $post($ola, 'archiwizuj', ['id' => $frag('Kokos')['id'], 'archive' => '1']));
     ok(!str_contains(request($vi, $url('lista'))['body'], 'Kokos</a>') && str_contains(request($vi, $url('lista', ['archiwum' => 1]))['body'], 'Kokos</a>'), 'Archived fragrance moves to Archive');

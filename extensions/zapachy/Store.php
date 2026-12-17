@@ -15,13 +15,15 @@ use PDO;
  *    (material_id), z którego bierzemy stan magazynowy olejku.
  *  - ext_zap_notes: słownik nut z kategorią (cytrusowa, kwiatowa, słodka...), jak „Menadżer Nut” w Aroma Helper.
  *  - ext_zap_links: zapach przypisany do produktu w Magazynie (products.id). Produkt może mieć kilka zapachów (zestaw).
+ *  - ext_zap_blocks: wstrzymana sprzedaż zapachu (skończył się olejek): produkty z tym zapachem dostały stan 0,
+ *    prev_stock to ich stan CRM sprzed wstrzymania (do przywrócenia).
  *
  * Gdy produkt nie ma przypisanego zapachu, zapach pozycji zamówienia rozpoznajemy po wariancie („Zapach: Sweet Caramel”)
  * albo po nazwie produktu - patrz resolve().
  */
 final class Store
 {
-    public const SCHEMA = '3';
+    public const SCHEMA = '4';
     /** Klucze wariantu/atrybutu, które oznaczają zapach. */
     private const ATTR_KEYS = ['zapach', 'aromat', 'olejek', 'scent', 'fragrance', 'nuta'];
 
@@ -59,6 +61,8 @@ final class Store
             'ext_zap_notes' => 'id VARCHAR(16) NOT NULL PRIMARY KEY, name VARCHAR(100) NOT NULL, category VARCHAR(100) NOT NULL',
             'ext_zap_links' => 'product_id INT NOT NULL, fragrance_id VARCHAR(16) NOT NULL, created_by VARCHAR(100) NULL,
                 created_at DATETIME NOT NULL, PRIMARY KEY (product_id, fragrance_id)',
+            'ext_zap_blocks' => 'fragrance_id VARCHAR(16) NOT NULL, product_id INT NOT NULL, prev_stock INT NULL, blocked_by VARCHAR(100) NULL,
+                blocked_at DATETIME NOT NULL, PRIMARY KEY (fragrance_id, product_id)',
         ];
         foreach ($t as $name => $cols) {
             $this->pdo->exec("CREATE TABLE IF NOT EXISTS {$name} ({$cols})");
@@ -327,6 +331,7 @@ final class Store
 
     public function deleteFragrance(string $id): void
     {
+        $this->run('DELETE FROM ext_zap_blocks WHERE fragrance_id = ?', [$id]);
         $this->run('DELETE FROM ext_zap_links WHERE fragrance_id = ?', [$id]);
         $this->run('DELETE FROM ext_zap_fragrances WHERE id = ?', [$id]);
         self::$cache = null;
@@ -464,10 +469,99 @@ final class Store
     public function productsOf(string $fragranceId): array
     {
         try {
-            return $this->all('SELECT p.id, p.sku, p.name FROM ext_zap_links l JOIN products p ON p.id = l.product_id WHERE l.fragrance_id = ? ORDER BY p.name, p.sku', [$fragranceId]);
+            return $this->all('SELECT p.id, p.sku, p.name, p.pase_stock FROM ext_zap_links l JOIN products p ON p.id = l.product_id WHERE l.fragrance_id = ? ORDER BY p.name, p.sku', [$fragranceId]);
         } catch (\PDOException) {
             return [];
         }
+    }
+
+    // ---------------------------------------------------------------- wstrzymanie sprzedaży
+
+    /**
+     * Wstrzymane zapachy: fragrance_id => [at, by, n] (n = liczba produktów ze stanem 0 przez ten zapach).
+     * @return array<string,array{at:string,by:string,n:int}>
+     */
+    public function blockedMap(): array
+    {
+        $out = [];
+        try {
+            foreach ($this->all('SELECT fragrance_id, MIN(blocked_at) AS at, MAX(blocked_by) AS who, COUNT(*) AS n FROM ext_zap_blocks GROUP BY fragrance_id') as $r) {
+                $out[(string) $r['fragrance_id']] = ['at' => (string) $r['at'], 'by' => (string) $r['who'], 'n' => (int) $r['n']];
+            }
+        } catch (\PDOException) {
+            // brak tabeli
+        }
+        return $out;
+    }
+
+    /** Produkty wstrzymane przez ten zapach: product_id => stan CRM sprzed wstrzymania. @return array<int,?int> */
+    public function blockedProducts(string $fragranceId): array
+    {
+        $out = [];
+        foreach ($this->all('SELECT product_id, prev_stock FROM ext_zap_blocks WHERE fragrance_id = ?', [$fragranceId]) as $r) {
+            $out[(int) $r['product_id']] = $r['prev_stock'] === null ? null : (int) $r['prev_stock'];
+        }
+        return $out;
+    }
+
+    /**
+     * Wstrzymuje sprzedaż zapachu: każdy produkt z tym zapachem dostaje stan CRM 0 (stary stan zapamiętany).
+     * Ponowne wstrzymanie dokłada produkty przypisane później i znowu zeruje te, którym ktoś w międzyczasie dał stan.
+     * @return int[] produkty, którym zmienił się stan (do wysłania do sklepu i na Allegro)
+     */
+    public function blockSale(string $fragranceId, string $user): array
+    {
+        $known = $this->blockedProducts($fragranceId);
+        $at = $known === [] ? self::now() : (string) ($this->one('SELECT MIN(blocked_at) AS at FROM ext_zap_blocks WHERE fragrance_id = ?', [$fragranceId])['at'] ?? self::now());
+        $changed = [];
+        foreach ($this->productsOf($fragranceId) as $p) {
+            $pid = (int) $p['id'];
+            $stock = $p['pase_stock'] === null ? null : (int) $p['pase_stock'];
+            if (!array_key_exists($pid, $known)) {
+                $this->insert('ext_zap_blocks', ['fragrance_id' => $fragranceId, 'product_id' => $pid, 'prev_stock' => $stock,
+                    'blocked_by' => mb_substr($user, 0, 100), 'blocked_at' => $at]);
+            }
+            if ($stock !== 0) {
+                $this->run('UPDATE products SET pase_stock = 0 WHERE id = ?', [$pid]);
+                $changed[] = $pid;
+            }
+        }
+        return $changed;
+    }
+
+    /**
+     * Przywraca sprzedaż: stan sprzed wstrzymania wraca do produktów, które nadal mają 0. Produkt z innym wstrzymanym
+     * zapachem (zestaw) zostaje na 0 - jego stary stan przechodzi na tamto wstrzymanie. Produkt, któremu ktoś
+     * w międzyczasie zmienił stan (np. nowa partia), zostaje z tym stanem.
+     * @return array{restored:int[],kept:int[],changed:int[]}
+     */
+    public function restoreSale(string $fragranceId): array
+    {
+        $out = ['restored' => [], 'kept' => [], 'changed' => []];
+        $rows = $this->all('SELECT b.product_id, b.prev_stock, b.blocked_at, p.id AS pid, p.pase_stock FROM ext_zap_blocks b
+            LEFT JOIN products p ON p.id = b.product_id WHERE b.fragrance_id = ?', [$fragranceId]);
+        foreach ($rows as $r) {
+            $pid = (int) $r['product_id'];
+            if ($r['pid'] === null) {
+                continue; // produkt usunięty z Magazynu
+            }
+            $others = $this->all('SELECT fragrance_id FROM ext_zap_blocks WHERE product_id = ? AND fragrance_id <> ?', [$pid, $fragranceId]);
+            if ($r['pase_stock'] === null || (int) $r['pase_stock'] !== 0) {
+                $out['changed'][] = $pid;
+            } elseif ($others !== []) {
+                // Stan sprzed pierwszego wstrzymania przechodzi na wstrzymania założone później.
+                $this->run('UPDATE ext_zap_blocks SET prev_stock = ? WHERE product_id = ? AND fragrance_id <> ? AND blocked_at >= ?',
+                    [$r['prev_stock'], $pid, $fragranceId, $r['blocked_at']]);
+                $out['kept'][] = $pid;
+            } else {
+                $this->run('UPDATE products SET pase_stock = ? WHERE id = ?', [$r['prev_stock'], $pid]);
+                if ((int) $r['prev_stock'] !== 0) {
+                    $out['restored'][] = $pid;
+                }
+            }
+        }
+        $this->run('DELETE FROM ext_zap_blocks WHERE fragrance_id = ?', [$fragranceId]);
+        return $out;
     }
 
     /** @return array<string,int> fragrance_id => liczba produktów */

@@ -18,6 +18,18 @@ WordPress „Aroma Helper” (aroma-category) ze sklepu, przeniesiony do CRM. Be
 - **Przypisz do produktów**: propozycje dla produktów bez zapachu, rozpoznane po atrybucie „Zapach” produktu albo po nazwie
   (najdłuższa pasująca nazwa zapachu; dwie różne o tej samej długości = brak propozycji). Zaznacz i przypisz.
 
+## Wstrzymanie sprzedaży (skończył się olejek)
+
+Na karcie zapachu przycisk **„⛔ Wstrzymaj sprzedaż (stan 0 dla N)”** ustawia stan CRM 0 dla wszystkich produktów
+przypisanych do zapachu (także zestawów z tym zapachem) i wysyła go do sklepu i na Allegro od razu (jak ręczna zmiana stanu; Erli, InPost vonHalsky i TikTok biorą stan CRM przy swojej synchronizacji co kilka minut;
+sklep dostaje stan tylko, gdy CRM jest źródłem stanów). Stare stany zapamiętujemy (tabela `ext_zap_blocks`).
+Karta pokazuje czerwony pasek „Sprzedaż wstrzymana”, lista zapachów plakietkę „wstrzymany”, a lista produktów stan każdego.
+
+**„Zapach jest - przywróć stany”** oddaje stany sprzed wstrzymania. Produkt, któremu ktoś w międzyczasie zmienił stan
+(np. nowa partia), zostaje z nowym stanem. Produkt z innym wstrzymanym zapachem (zestaw) zostaje na 0, a jego stary stan
+wróci przy przywróceniu tamtego zapachu. Produkty przypisane po wstrzymaniu można dołożyć przyciskiem „Wstrzymaj też N nowych”.
+Działa tylko na produkty przypisane do zapachu (nie na zgadywane z nazwy).
+
 ## Zapach przy produkcie
 
 - **Karta produktu w Magazynie**: sekcja „🌸 Zapach” z numerem i nutami, wybór zapachów (kilka = zestaw) i propozycja

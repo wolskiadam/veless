@@ -139,7 +139,7 @@ final class Pages
         $html .= '</div><form class="zp-filter" method="get" action="ext.php"><input type="hidden" name="page" value="zapachy.analiza"><span class="zp-small">Sprzedaż z ostatnich</span>';
         foreach (Analysis::PERIODS as $d) {
             $q = ['dni' => $d] + ($only ? ['konczace' => 1] : []);
-            $html .= '<a class="zp-pg' . ($d === $days ? ' on' : '') . '" href="' . U::h(U::url('analiza', $q)) . '">' . $d . ' dni</a>';
+            $html .= '<a class="zp-pg' . ($d === $days ? ' on' : '') . '" href="' . U::h(U::url('analiza', $q)) . '">' . ($d === 365 ? 'rok' : $d . ' dni') . '</a>';
         }
         $html .= '<a class="btn secondary" style="margin-left:auto" href="' . U::h(U::url('analiza', ['dni' => $days] + ($only ? [] : ['konczace' => 1]))) . '">'
             . ($only ? 'Pokaż wszystkie' : 'Tylko kończące się') . '</a></form>';
@@ -151,7 +151,7 @@ final class Pages
         }
         $label = ['empty' => 'brak', 'low' => 'kończy się', 'soon' => 'niedługo', 'ok' => 'w porządku', 'unknown' => 'podaj stan'];
         $html .= '<div class="card zp-table"><table class="zp-main"><thead><tr><th>Nr</th><th>Zapach</th><th class="pr-num">Stan</th>'
-            . '<th class="pr-num">Sprzedane (' . $days . ' dni)</th><th class="pr-num">Zużycie / tydzień</th><th>Wystarczy na</th></tr></thead><tbody>';
+            . '<th class="pr-num">Sprzedane (' . ($days === 365 ? 'rok' : $days . ' dni') . ')</th><th class="pr-num">Zużycie / tydzień</th><th>Wystarczy na</th></tr></thead><tbody>';
         foreach ($rows as $r) {
             $f = $r['f'];
             $left = $r['days_left'] === null ? ($r['stock'] !== null && $r['stock'] <= 0 ? '0 dni' : '—')

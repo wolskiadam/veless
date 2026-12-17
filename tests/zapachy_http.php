@@ -337,6 +337,8 @@ try {
         'Analysis: oil stock, pieces sold with the fragrance (variant + recipe), grams per piece from the recipe');
     ok(strpos($ab, 'Gingerbread</a>') < strpos($ab, 'Sweet Caramel</a>') && str_contains($ab, 'zp-lv empty'), 'Empty oil goes to the top');
     ok(!str_contains(request($vi, $url('analiza', ['dni' => 30]))['body'], '3 szt.'), '30-day period leaves out older orders');
+    $year = request($vi, $url('analiza', ['dni' => 365]))['body'];
+    ok(str_contains($year, 'Sprzedane (rok)') && str_contains($year, '3 szt.'), 'Yearly period shows the whole year of sales');
     $only = request($vi, $url('analiza', ['dni' => 60, 'konczace' => 1]))['body'];
     ok(str_contains($only, 'Gingerbread</a>') && !str_contains($only, 'Biała Herbata</a>'), 'Filter: only running-out oils');
 

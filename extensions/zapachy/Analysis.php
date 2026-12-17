@@ -19,7 +19,7 @@ use Pase\Support\AllegroOrderMapper;
  */
 final class Analysis
 {
-    public const PERIODS = [30, 60, 90];
+    public const PERIODS = [30, 60, 90, 180, 365];
 
     public function __construct(private readonly Store $s, private readonly bool $guess = true) {}
 
@@ -34,13 +34,17 @@ final class Analysis
         $recipe = $this->recipeGrams();
         $sold = [];      // fid => sztuki
         $known = [];     // fid => [sztuki z recepturą, gramy]
+        $memo = [];
         foreach ($this->orderLines($since) as $it) {
             $qty = (int) ($it['quantity'] ?? 0);
             if ($qty <= 0) {
                 continue;
             }
             $sku = (string) ($it['sku'] ?? '');
-            $frags = $this->s->resolve($sku, Pages::lineAttrs($it), (string) ($it['name'] ?? ''), (int) ($it['product_id'] ?? 0) ?: null);
+            $attrs = Pages::lineAttrs($it);
+            $key = $sku . "\x1f" . json_encode($attrs) . "\x1f" . ($it['name'] ?? '') . "\x1f" . (int) ($it['product_id'] ?? 0);
+            // Ta sama pozycja powtarza się w wielu zamówieniach - zapach liczymy raz (rok sprzedaży = tysiące pozycji).
+            $frags = $memo[$key] ??= $this->s->resolve($sku, $attrs, (string) ($it['name'] ?? ''), (int) ($it['product_id'] ?? 0) ?: null);
             if (!$this->guess) {
                 $frags = array_values(array_filter($frags, static fn(array $f) => $f['how'] === 'product'));
             }

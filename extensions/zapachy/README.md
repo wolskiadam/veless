@@ -28,7 +28,7 @@ wstrzymanie sprzedaży.
 
 ## Analiza olejków
 
-Zakładka **Zapachy → Analiza olejków**: dla każdego zapachu stan olejku, sprzedane sztuki z tym zapachem (30/60/90 dni,
+Zakładka **Zapachy → Analiza olejków**: dla każdego zapachu stan olejku, sprzedane sztuki z tym zapachem (30, 60, 90, 180 dni albo rok,
 bez anulowanych i zwróconych; zapach pozycji jak przy pakowaniu), zużycie olejku na tydzień i na ile dni wystarczy.
 Zużycie = sprzedaż × gramy olejku na sztukę z receptury wyrobu Produkcji o tym SKU; bez receptur - olejek zdjęty
 w partiach w tym okresie. Kolejność: brak olejku, kończy się (< 14 dni albo poniżej minimum), do 30 dni, reszta.

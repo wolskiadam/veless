@@ -330,6 +330,16 @@ try {
     ok(request($vi, $url('stan_zapisz'), ['csrf' => $vcsrf(), 'id' => $frag('Sweet Caramel')['id'], 'stock' => '5'])['status'] === 403
         && abs($ps->stock((string) $oil['id']) - 1250.5) < 0.001, 'Viewer cannot change oil stock');
 
+    // ---- Analiza olejków: stan + sprzedaż (zamówienia z 2026-11-14, więc w 60 dniach, nie w 30)
+    $an = request($vi, $url('analiza', ['dni' => 60]));
+    $ab = $an['body'];
+    ok($an['status'] === 200 && str_contains($ab, 'Analiza olejków') && preg_match('~Sweet Caramel</a><div class="zp-alias">zużycie: sprzedaż × receptura \(12 g/szt\.\)</div></td><td[^>]*>1,251\D+kg</td><td class="pr-num">3 szt\.</td>~u', $ab) === 1,
+        'Analysis: oil stock, pieces sold with the fragrance (variant + recipe), grams per piece from the recipe');
+    ok(strpos($ab, 'Gingerbread</a>') < strpos($ab, 'Sweet Caramel</a>') && str_contains($ab, 'zp-lv empty'), 'Empty oil goes to the top');
+    ok(!str_contains(request($vi, $url('analiza', ['dni' => 30]))['body'], '3 szt.'), '30-day period leaves out older orders');
+    $only = request($vi, $url('analiza', ['dni' => 60, 'konczace' => 1]))['body'];
+    ok(str_contains($only, 'Gingerbread</a>') && !str_contains($only, 'Biała Herbata</a>'), 'Filter: only running-out oils');
+
     // ---- Eksport CSV i powrót tym samym plikiem (przypisania po SKU)
     $exp = request($vi, $url('eksport'));
     ok($exp['status'] === 200 && str_contains($exp['headers'], 'text/csv') && str_starts_with($exp['body'], "\xEF\xBB\xBFnumer;nazwa;")

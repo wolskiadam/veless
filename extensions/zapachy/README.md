@@ -26,6 +26,14 @@ jest jeden, a zużycie z partii schodzi samo. Bez Produkcji stan zapisuje się p
 Lista zapachów pokazuje stan w kolumnie „Olejek” (na czerwono przy 0 albo poniżej minimum), a przy 0 g karta podpowiada
 wstrzymanie sprzedaży.
 
+## Analiza olejków
+
+Zakładka **Zapachy → Analiza olejków**: dla każdego zapachu stan olejku, sprzedane sztuki z tym zapachem (30/60/90 dni,
+bez anulowanych i zwróconych; zapach pozycji jak przy pakowaniu), zużycie olejku na tydzień i na ile dni wystarczy.
+Zużycie = sprzedaż × gramy olejku na sztukę z receptury wyrobu Produkcji o tym SKU; bez receptur - olejek zdjęty
+w partiach w tym okresie. Kolejność: brak olejku, kończy się (< 14 dni albo poniżej minimum), do 30 dni, reszta.
+Przycisk „Tylko kończące się” zostawia trzy pierwsze grupy.
+
 ## Wstrzymanie sprzedaży (skończył się olejek)
 
 Na karcie zapachu przycisk **„⛔ Wstrzymaj sprzedaż (stan 0 dla N)”** ustawia stan CRM 0 dla wszystkich produktów

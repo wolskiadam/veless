@@ -173,6 +173,10 @@ try {
         && preg_match('/data-pipe="pack"[^>]*>.*?<b>1<\/b>/s', $list['body']) === 1 && !str_contains($list['body'], 'aktywnych zamówień'),
         'Band shows "Do realizacji 2" and "Bez etykiety 1" instead of the count of all active orders');
     ok(!str_contains($list['body'], 'data-pipe="problem"'), 'No "Problem" tile when there are no problem parcels');
+    $on = request($boss, 'admin/index.php?status=open');
+    ok(preg_match('/<a href="index\.php" class="band-tile tone-todo[^"]* on" data-pipe="realize"[^>]*aria-current="true"/', $on['body']) === 1
+        && preg_match('/<a href="index\.php\?status=open&amp;need_shipping=1" class="band-tile[^"]*" data-pipe="pack"/', $on['body']) === 1,
+        'Clicking the selected "Do realizacji" tile again clears the filter; other tiles still switch to their filter');
     ok($rows(request($boss, 'admin/orders_search.php?status=open')) === 2, 'status=open lists the 2 orders before shipping (new + processing)');
     ok($rows(request($boss, 'admin/orders_search.php?status=open&need_shipping=1')) === 1, 'status=open&need_shipping=1 lists the 1 order without a label');
     ok($rows(request($boss, 'admin/orders_search.php?need_shipping=on_the_way')) === 1, 'need_shipping=on_the_way finds the parcel in transit');

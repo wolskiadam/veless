@@ -353,6 +353,7 @@ return [
     'orders.pipe.nolabel_sub'    => 'w realizacji, bez przesyłki',
     'orders.pipe.pack'           => 'Z etykietą',
     'orders.pipe.pack_sub'       => 'etykieta jest, paczka jeszcze nie nadana',
+    'orders.pipe.off'            => 'Kliknij ponownie, aby odznaczyć',
     'orders.pipe.on_the_way'     => 'W drodze',
     'orders.pipe.on_the_way_sub' => 'u przewoźnika i w doręczeniu',
     'orders.pipe.pickup'         => 'W punkcie',

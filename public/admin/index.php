@@ -894,7 +894,8 @@ $pipeGroups = [
                     <?php foreach ($g['tiles'] as $tile): $n = (int) $pipeCounts[$tile['key']];
                         // Problem tylko, gdy jest - zero problemów nie musi zajmować miejsca.
                         if ($tile['key'] === 'problem' && $n === 0) { continue; } ?>
-                        <a href="<?= htmlspecialchars($pipeLink($tile['qs'])) ?>" class="band-tile tone-<?= $tile['tone'] ?><?= $n === 0 ? ' is-zero' : '' ?><?= $pipeOn($tile['qs']) ? ' on' : '' ?>" data-pipe="<?= $tile['key'] ?>" title="<?= htmlspecialchars($tile['sub']) ?>">
+                        <?php // Ponowne kliknięcie zaznaczonego kafelka odznacza go (lista bez filtrów). ?>
+                        <a href="<?= htmlspecialchars($pipeOn($tile['qs']) ? 'index.php' : $pipeLink($tile['qs'])) ?>" class="band-tile tone-<?= $tile['tone'] ?><?= $n === 0 ? ' is-zero' : '' ?><?= $pipeOn($tile['qs']) ? ' on' : '' ?>" data-pipe="<?= $tile['key'] ?>" title="<?= htmlspecialchars($pipeOn($tile['qs']) ? t('orders.pipe.off') : $tile['sub']) ?>"<?= $pipeOn($tile['qs']) ? ' aria-current="true"' : '' ?>>
                             <span class="band-tile-label"><span class="band-dot"></span><?= htmlspecialchars(t('orders.pipe.' . $tile['label'])) ?></span>
                             <b><?= $n ?></b>
                         </a>

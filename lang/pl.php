@@ -402,6 +402,7 @@ return [
     'stats.range.90'       => 'Ostatnie 90 dni',
     'stats.range.365'      => 'Ostatnie 12 miesięcy',
     'stats.range.month'    => 'Ten miesiąc',
+    'stats.range.prev_month' => 'Poprzedni miesiąc',
     'stats.source'         => 'Źródło zamówienia',
     'stats.status'         => 'Status zamówienia',
     'stats.currency'       => 'Waluta',

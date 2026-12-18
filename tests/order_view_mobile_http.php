@@ -130,6 +130,21 @@ try {
     ok($page['status'] === 200 && str_contains($page['body'], 'd4cf24a0-c6c8-11f1-9f5a-0b8c1d2e3f40') && str_contains($page['body'], 'id="clientLinkInput"')
         && substr_count($page['body'], 'msg-bubble is-auto') === 2, 'Order page renders the long order number, client link and automatic messages');
 
+    // „Powrót” wraca do listy z tymi samymi filtrami (np. „Do realizacji” z paska), a nie do gołego index.php.
+    ok(str_contains($page['body'], 'class="btn secondary order-back-btn" href="index.php"'), 'Back goes to the plain list before any filter was used');
+    $list = request($boss, 'admin/index.php?status=open&need_shipping=&sort=date_desc&p=1');
+    ok($list['status'] === 200, 'Order list with the "Do realizacji" filter opens');
+    $page = request($boss, 'admin/order_view.php?id=9000000551');
+    ok(str_contains($page['body'], 'class="btn secondary order-back-btn" href="index.php?status=open&amp;sort=date_desc&amp;p=1"')
+        && str_contains($page['body'], 'order-back-ico" href="index.php?status=open&amp;sort=date_desc&amp;p=1"'), 'Back keeps the list filter, sort and page');
+    $live = request($boss, 'admin/orders_search.php?status=open&q=Jan', null, ['X-Requested-With: fetch']);
+    ok($live['status'] === 200, 'Live search answers');
+    $page = request($boss, 'admin/order_view.php?id=9000000551');
+    ok(str_contains($page['body'], 'order-back-btn" href="index.php?status=open&amp;q=Jan"'), 'Back keeps the live search text too');
+    request($boss, 'admin/index.php');
+    $page = request($boss, 'admin/order_view.php?id=9000000551');
+    ok(str_contains($page['body'], 'order-back-btn" href="index.php"'), 'Clearing the filters clears the back link too');
+
     $node = trim((string) shell_exec('command -v node'));
     $hasPw = $node !== '' && trim((string) shell_exec('NODE_PATH=' . escapeshellarg((string) getenv('NODE_PATH')) . ' ' . escapeshellarg($node)
         . ' -e "require.resolve(\'playwright\'); console.log(1)" 2>/dev/null')) === '1';

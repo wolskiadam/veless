@@ -536,7 +536,7 @@ if (!$row) {
     $PAGE_KEY = 'orders';
     require __DIR__ . '/header.php';
     echo '<div class="flash err">Nie znaleziono zamówienia.</div>';
-    echo '<p><a class="btn secondary" href="index.php">← Powrót do listy</a></p>';
+    echo '<p><a class="btn secondary" href="' . htmlspecialchars(\Pase\Support\OrdersListReturn::url()) . '">← Powrót do listy</a></p>';
     require __DIR__ . '/footer.php';
     return;
 }
@@ -971,12 +971,12 @@ if (canEdit()) {
 $PAGE_TITLE = 'Zamówienie ' . ($row['pase_number'] !== null ? '#' . (int)$row['pase_number'] : ('Woo ' . $wooOrderId));
 $PAGE_KEY   = 'orders';
 // Telefon: „Powrót” jako strzałka przy tytule, żeby rząd przycisków pod tytułem był krótszy.
-$PAGE_TITLE_BEFORE = '<a class="btn secondary order-back-ico" href="index.php" title="Powrót do listy" aria-label="Powrót do listy">←</a>';
+$PAGE_TITLE_BEFORE = '<a class="btn secondary order-back-ico" href="' . htmlspecialchars(\Pase\Support\OrdersListReturn::url()) . '" title="Powrót do listy" aria-label="Powrót do listy">←</a>';
 require __DIR__ . '/header.php';
 ?>
 
 <div class="order-actions" style="margin:-6px 0 16px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-    <a class="btn secondary order-back-btn" href="index.php">← Powrót</a>
+    <a class="btn secondary order-back-btn" href="<?= htmlspecialchars(\Pase\Support\OrdersListReturn::url()) ?>">← Powrót</a>
     <?php if (canEdit()): ?><a class="btn secondary" href="order_history.php?id=<?= (int) $wooOrderId ?>" title="Historia zmian" aria-label="Historia zmian"><span class="mob-ico">🕘</span><span class="btn-lbl">Historia zmian</span></a><?php endif; ?>
     <?php if (usesPagePermissions() ? canViewPage('email_log') : roleCanEdit()): ?><a class="btn secondary" href="email_log.php?period=365d&amp;order=<?= (int) $wooOrderId ?>" title="Wysłane e-maile" aria-label="Wysłane e-maile"><span class="mob-ico">✉️</span><span class="btn-lbl">Wysłane e-maile</span></a><?php endif; ?>
     <?php if ($adminLink): ?>

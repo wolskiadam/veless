@@ -26,6 +26,10 @@ if (!in_array($perPage, $perPageOptions, true)) {
     $perPage = 25;
 }
 
+// Zapamiętaj filtry listy, żeby „Powrót” z karty zamówienia wracał do tego samego widoku
+// (np. „Do realizacji” z paska), a nie do listy bez filtrów.
+\Pase\Support\OrdersListReturn::remember($_GET);
+
 // --- Parametry filtrów (z GET) ---
 $q          = trim($_GET['q'] ?? '');
 $fStatus    = trim($_GET['status'] ?? '');   // status PASE (pase_status)

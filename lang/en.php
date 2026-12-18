@@ -353,6 +353,7 @@ return [
     'orders.pipe.nolabel_sub'    => 'in progress, no shipment yet',
     'orders.pipe.pack'           => 'With label',
     'orders.pipe.pack_sub'       => 'label ready, parcel not sent yet',
+    'orders.pipe.off'            => 'Click again to clear',
     'orders.pipe.on_the_way'     => 'On the way',
     'orders.pipe.on_the_way_sub' => 'with the carrier and out for delivery',
     'orders.pipe.pickup'         => 'At pickup point',

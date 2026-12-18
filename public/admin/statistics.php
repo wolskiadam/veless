@@ -15,8 +15,8 @@ require __DIR__ . '/auth.php';
 $statusRepo = new OrderStatusRepository($pdo);
 $statusList = $statusRepo->all();
 
-// --- Zakres dat: preset (dzisiaj, wczoraj, 7/30/90/365 dni, bieżący miesiąc) + możliwość ręcznej edycji dat ---
-$rangeOptions = ['today' => 'stats.range.today', 'yesterday' => 'stats.range.yesterday', '7' => 'stats.range.7', '30' => 'stats.range.30', '90' => 'stats.range.90', '365' => 'stats.range.365', 'month' => 'stats.range.month'];
+// --- Zakres dat: preset (dzisiaj, wczoraj, 7/30/90/365 dni, bieżący i poprzedni miesiąc) + możliwość ręcznej edycji dat ---
+$rangeOptions = ['today' => 'stats.range.today', 'yesterday' => 'stats.range.yesterday', '7' => 'stats.range.7', '30' => 'stats.range.30', '90' => 'stats.range.90', '365' => 'stats.range.365', 'month' => 'stats.range.month', 'prev_month' => 'stats.range.prev_month'];
 $range = array_key_exists($_GET['range'] ?? '', $rangeOptions) ? $_GET['range'] : 'today';
 
 if ($range === 'today') {
@@ -26,6 +26,9 @@ if ($range === 'today') {
 } elseif ($range === 'month') {
     $dateFromCalc = date('Y-m-01');
     $dateToCalc   = date('Y-m-d');
+} elseif ($range === 'prev_month') {
+    $dateFromCalc = date('Y-m-01', strtotime('first day of previous month'));
+    $dateToCalc   = date('Y-m-t', strtotime('first day of previous month'));
 } else {
     $days         = (int) $range;
     $dateToCalc   = date('Y-m-d');

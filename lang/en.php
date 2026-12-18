@@ -402,6 +402,7 @@ return [
     'stats.range.90'       => 'Last 90 days',
     'stats.range.365'      => 'Last 12 months',
     'stats.range.month'    => 'This month',
+    'stats.range.prev_month' => 'Previous month',
     'stats.source'         => 'Order source',
     'stats.status'         => 'Order status',
     'stats.currency'       => 'Currency',

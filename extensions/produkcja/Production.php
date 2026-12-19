@@ -76,6 +76,8 @@ final class Production
         }
         $hay = ' ' . self::norm(implode(' ', $texts)) . ' ';
         $size = self::size(implode(' ', $texts));
+        // Bez rozmiaru w nazwie i wariancie: liczba z końca SKU (NSOS61SC100B → 100), porównywana z rozmiarem partii bez jednostki.
+        $skuSize = $size === '' ? self::skuSize((string) ($row['sku'] ?? '')) : '';
         $wick = self::wickType($hay);
         if (trim($hay) === '') {
             return [];
@@ -90,6 +92,9 @@ final class Production
             if ($size !== '' && $b['size'] !== '' && $size !== $b['size']) {
                 continue;
             }
+            if ($skuSize !== '' && $b['size'] !== '' && $skuSize !== (string) preg_replace('/[a-z]+$/', '', $b['size'])) {
+                continue;
+            }
             // Inny rodzaj knota (pozycja „Drewniany Knot”, partia z bawełnianym) nie pasuje.
             $bw = self::wickType(self::norm($b['wick']));
             if ($wick !== '' && $bw !== '' && $bw !== $wick) {
@@ -97,7 +102,7 @@ final class Production
             }
             // Partia z tym samym rodzajem knota, potem partia z jakimkolwiek knotem (nowsza partia bez zapisanego knota
             // nie zasłania starszej z knotem), pasujący rozmiar przed partią bez rozmiaru; potem najnowsza (lista jest od najnowszej).
-            $rank = ($wick !== '' && $bw === $wick ? 4 : 0) + ($b['wick'] !== '' ? 2 : 0) + ($size !== '' && $b['size'] === $size ? 1 : 0);
+            $rank = ($wick !== '' && $bw === $wick ? 4 : 0) + ($b['wick'] !== '' ? 2 : 0) + (($size !== '' && $b['size'] === $size) || ($skuSize !== '' && $b['size'] !== '') ? 1 : 0);
             if ($best === null || $rank > $best[0]) {
                 $best = [$rank, $b];
             }
@@ -164,6 +169,16 @@ final class Production
     {
         $s = strtr(mb_strtolower($s), ['ą' => 'a', 'ć' => 'c', 'ę' => 'e', 'ł' => 'l', 'ń' => 'n', 'ó' => 'o', 'ś' => 's', 'ź' => 'z', 'ż' => 'z']);
         return trim((string) preg_replace('/[^a-z0-9]+/', ' ', $s));
+    }
+
+    /** Rozmiar zapisany w SKU: ostatnia grupa 2–4 cyfr przed końcowymi literami (NSOS61PP100B2 → 100), 30–2000, inaczej ''. */
+    private static function skuSize(string $sku): string
+    {
+        if (!preg_match('/(\d{2,4})[a-z]{1,3}\d?$/i', trim($sku), $m)) {
+            return '';
+        }
+        $n = (int) $m[1];
+        return $n >= 30 && $n <= 2000 ? (string) $n : '';
     }
 
     /** Rozmiar z tekstu: „100 g”, „250ml” → „100g”. */

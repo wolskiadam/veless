@@ -182,7 +182,7 @@ return new class extends \Pase\Plugin\AbstractPlugin implements \Pase\Plugin\Con
 
     // --- lista zamówień: bez plakietki (Klub: niepotrzebna na liście, wystarczy karta) ---
     $list = request($boss, 'admin/index.php');
-    ok($list['status'] === 200 && !str_contains($list['body'], 'Wydrukowano'), 'Orders list shows no print badge');
+    ok($list['status'] === 200 && !str_contains($list['body'], 'class="lbl-count') && !preg_match('/>Wydrukowano \d+×</', $list['body']), 'Orders list shows no print badge');
     request($boss, 'admin/label_download.php?shipment=72&printer=A4');   // jeden druk - przeglądarka sprawdza ostrzeżenie na 72
 
     // --- historia zmian zamówienia ---

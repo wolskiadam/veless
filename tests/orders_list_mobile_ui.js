@@ -168,22 +168,28 @@ const fail = (m) => { throw new Error('FAIL (browser): ' + m); };
         await page.click('#ordersDrawerClose');
         await page.waitForTimeout(300);
 
-        // Pasek akcji: licznik na górze, „Zmień status” na całą szerokość, przyciski równo po dwa w rzędzie.
+        // Pasek akcji: licznik na górze, „Zmień status” na całą szerokość, przyciski równo po trzy w rzędzie.
         const ab = await page.evaluate(() => {
             const box = (el) => el.getBoundingClientRect();
             const b = box(document.querySelector('.actionbar'));
             const btns = [...document.querySelectorAll('.actionbar > .btn')].map(box);
-            return { bar: b, count: box(document.querySelector('.actionbar-count')), flag: box(document.querySelector('.actionbar .flag-menu')), btns };
+            const texts = [...document.querySelectorAll('.actionbar > .btn')].map((b) => b.innerText.trim());
+            return { bar: b, count: box(document.querySelector('.actionbar-count')), flag: box(document.querySelector('.actionbar .flag-menu')), btns, texts };
         });
         if (ab.count.top >= ab.flag.top) fail('selected counter is not above the action buttons');
         if (ab.flag.width < ab.bar.width - 24) fail('"Zmień status" does not span the action bar');
         if (ab.btns.length < 4) fail('expected at least 4 action buttons, got ' + ab.btns.length);
-        for (let i = 0; i + 1 < ab.btns.length; i += 2) {
-            const [a, b] = [ab.btns[i], ab.btns[i + 1]];
-            if (Math.abs(a.top - b.top) > 1 || Math.abs(a.width - b.width) > 1) fail('action buttons are not in even pairs: ' + JSON.stringify(ab.btns));
-        }
+        // Pakuj | Lista produkcji | Etykiety oraz Scal | Archiwizuj | Do kosza - po trzy równe przyciski w rzędzie.
+        const rows = {};
+        ab.btns.forEach((r) => { (rows[Math.round(r.top)] ||= []).push(r); });
+        const rowList = Object.values(rows);
+        if (rowList.length !== 2 || rowList.some((r) => r.length !== 3)) fail('action buttons are not two rows of three: ' + JSON.stringify(ab.btns));
+        rowList.forEach((r) => { if (r.some((b) => Math.abs(b.width - r[0].width) > 1)) fail('action buttons in a row differ in width: ' + JSON.stringify(r)); });
+        const heights = ab.btns.map((r) => Math.round(r.height));
+        if (Math.max(...heights) > 42) fail('an action button wraps to two lines: ' + JSON.stringify(heights));
+        if (ab.texts.slice(0, 3).join('|') !== 'Pakuj|Lista produkcji|Etykiety') fail('action button texts: ' + ab.texts.join('|'));
         if (ab.btns.some((r) => r.right > ab.bar.right)) fail('an action button sticks out of the bar');
-        pass('action bar: counter on top, status full width, buttons in even pairs');
+        pass('action bar: counter on top, status full width, buttons in two even rows of three');
         await page.locator('.actionbar .flag-btn').click();
         const dd = await page.evaluate(() => { const r = document.querySelector('.actionbar .flag-dropdown').getBoundingClientRect(); return { top: r.top, bottom: r.bottom, h: r.height, vh: window.innerHeight }; });
         if (!dd.h || dd.top < 0 || dd.bottom > dd.vh) fail('"Zmień status" list does not fit on the screen: ' + JSON.stringify(dd));

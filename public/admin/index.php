@@ -385,6 +385,7 @@ $PAGE_HEAD = <<<'CSS'
     .actionbar .btn.danger:hover { background:var(--danger-bg); }
     .actionbar-count { font-size:13px; color:var(--ink-3); margin-left:auto; padding-right:4px; font-variant-numeric:tabular-nums; }
     .actionbar-mobile { display:none; }
+    .btn-labels-short { display:none; }
     /* Telefon: pasek akcji pojawia się na dole ekranu dopiero po zaznaczeniu zamówienia (klasa na body - index.php).
        U góry licznik, „Zaznacz wszystkie” i „×” (odznacz), „Zmień status” na całą szerokość, pozostałe przyciski
        równo po dwa w rzędzie (nieparzysty ostatni rozciąga się na cały rząd) - także przyciski rozszerzeń. */
@@ -402,9 +403,33 @@ $PAGE_HEAD = <<<'CSS'
         .actionbar .flag-btn { width:100%; justify-content:center; min-height:40px; }
         .actionbar .flag-dropdown { top:auto; bottom:100%; left:0; right:0; margin:0 0 6px; max-height:55vh; overflow-y:auto; }
         .actionbar > .btn { flex:1 1 calc(50% - 4px); min-height:40px; justify-content:center; text-align:center; }
-        /* Pakuj | Lista produkcji w jednym rzędzie, Scal | Archiwizuj | Do kosza w drugim - pasek nie zasłania listy. */
-        .actionbar > .btn-merge, .actionbar > .act-sel { flex-basis:calc(33.333% - 6px); padding:0 6px; }
+        /* Pakuj | Lista produkcji | Etykiety w jednym rzędzie, Scal | Archiwizuj | Do kosza w drugim - pasek nie zasłania listy. */
+        .actionbar > .btn-merge, .actionbar > .act-sel, .actionbar > .btn-pack, .actionbar > .btn-prodlist, .actionbar > .btn-labels { flex-basis:calc(33.333% - 6px); padding:0 6px; }
+        .actionbar > .btn-labels .btn-labels-long { display:none; }
+        .actionbar > .btn-labels .btn-labels-short { display:inline; }
+        /* Trzy w rzędzie: bez ikon, żeby „Lista produkcji” mieściła się w jednej linii. */
+        .actionbar > .btn-pack svg, .actionbar > .btn-prodlist svg, .actionbar > .btn-labels svg { display:none; }
+        .actionbar > .btn-pack, .actionbar > .btn-prodlist, .actionbar > .btn-labels { white-space:nowrap; }
     }
+    /* Zbiorczy druk etykiet (przycisk „Drukuj etykiety” na pasku akcji). */
+    .lbl-bulk { position:fixed; inset:0; z-index:2000; background:rgba(20,18,12,.45); display:flex; align-items:center; justify-content:center; padding:16px; }
+    .lbl-bulk[hidden] { display:none; }
+    .lbl-bulk-box { background:var(--surface); border-radius:var(--radius); box-shadow:0 12px 40px rgba(0,0,0,.25); width:100%; max-width:480px; max-height:calc(100vh - 32px);
+        overflow-y:auto; padding:20px; box-sizing:border-box; font-size:14px; line-height:1.5; color:var(--ink); }
+    .lbl-bulk-box h3 { margin:0 0 10px; font-size:18px; }
+    .lbl-bulk-box p { margin:0 0 10px; }
+    .lbl-bulk-list { margin:0 0 12px; padding:0; list-style:none; border:1px solid var(--line); border-radius:var(--radius-sm); max-height:40vh; overflow-y:auto; }
+    .lbl-bulk-list li { padding:7px 10px; border-top:1px solid var(--line); display:flex; gap:8px; align-items:baseline; justify-content:space-between; }
+    .lbl-bulk-list li:first-child { border-top:0; }
+    .lbl-bulk-list .lb-sub { color:var(--ink-3); font-size:12px; }
+    .lbl-bulk-list .lb-state { font-size:12px; white-space:nowrap; color:var(--ink-3); }
+    .lbl-bulk-list li.done .lb-state { color:#2f8f5b; font-weight:600; }
+    .lbl-bulk-list li.err .lb-state, .lbl-bulk-list li.again .lb-state { color:#b91c1c; font-weight:600; }
+    .lbl-bulk-list li.skip { opacity:.55; }
+    .lbl-bulk-warn { background:#fdecec; border:1px solid #f3b4b4; color:#7f1d1d; border-radius:var(--radius-sm); padding:10px 12px; margin:0 0 12px; }
+    .lbl-bulk-warn label { display:flex; gap:8px; align-items:flex-start; margin-top:8px; font-weight:600; cursor:pointer; }
+    .lbl-bulk-missing { color:var(--ink-3); font-size:13px; }
+    .lbl-bulk-acts { display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap; margin-top:14px; }
     .row-act { padding:0 !important; width:32px; height:32px; justify-content:center; font-size:13px; margin-left:4px; display:inline-flex; align-items:center; vertical-align:middle; }
     .orders-table td[data-col="actions"] .btn.secondary { display:inline-flex; align-items:center; height:32px; padding:0 10px; font-size:13px; font-weight:500; vertical-align:middle; }
     @media (min-width:821px) { .orders-list-card { padding:16px; } }
@@ -1624,6 +1649,191 @@ $pipeGroups = [
             form2.elements['action'].value = rowAct.dataset.action;
         }
     });
+
+    // ===== Zbiorczy druk etykiet przez agenta druku (przycisk „Drukuj etykiety”) =====
+    // labels_bulk.php mówi, które przesyłki zaznaczonych zamówień mają etykietę i które były już drukowane;
+    // potem każda idzie po kolei przez label_download.php?agent=1 - ten sam licznik i kolejka agenta co na karcie.
+    // Już drukowane domyślnie pomijamy: ponownie tylko po zaznaczeniu kratki (wtedy again=1).
+    (function () {
+        var box = null, busy = false;
+        function el(tag, cls, text) {
+            var n = document.createElement(tag);
+            if (cls) n.className = cls;
+            if (text != null) n.textContent = text;
+            return n;
+        }
+        function close() { if (box && !busy) { box.hidden = true; box.innerHTML = ''; } }
+        function open() {
+            if (!box) {
+                box = el('div', 'lbl-bulk');
+                box.setAttribute('role', 'dialog');
+                box.setAttribute('aria-modal', 'true');
+                box.hidden = true;
+                box.addEventListener('click', function (e) { if (e.target === box) close(); });
+                document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && box && !box.hidden) close(); });
+                document.body.appendChild(box);
+            }
+            box.innerHTML = '';
+            var inner = el('div', 'lbl-bulk-box');
+            box.appendChild(inner);
+            box.hidden = false;
+            return inner;
+        }
+        function plural(n, one, few, many) {
+            if (n === 1) return one;
+            var d = n % 10, t = n % 100;
+            return (d >= 2 && d <= 4 && (t < 12 || t > 14)) ? few : many;
+        }
+        function csrf() {
+            var c = document.querySelector('#bulkForm input[name="csrf"]');
+            return c ? c.value : '';
+        }
+
+        function show(data) {
+            var inner = open();
+            inner.appendChild(el('h3', null, 'Drukuj etykiety'));
+            var all = data.shipments, fresh = all.filter(function (s) { return !s.prints; }), again = all.filter(function (s) { return s.prints > 0; });
+            if (!all.length) {
+                inner.appendChild(el('p', null, 'Żadne z zaznaczonych zamówień nie ma jeszcze etykiety. Najpierw nadaj przesyłki.'));
+            } else {
+                inner.appendChild(el('p', null, 'Do agenta druku: ' + all.length + ' ' + plural(all.length, 'etykieta', 'etykiety', 'etykiet') + ' (format ' + data.format + ').'));
+            }
+            var rows = {};
+            if (all.length) {
+                var ul = el('ul', 'lbl-bulk-list');
+                all.forEach(function (s) {
+                    var li = el('li', s.prints ? 'again' : '');
+                    var left = el('span');
+                    left.appendChild(el('strong', null, s.order));
+                    left.appendChild(document.createTextNode(' ' + (s.customer || '')));
+                    left.appendChild(el('div', 'lb-sub', [s.courier, s.waybill].filter(Boolean).join(' · ')));
+                    li.appendChild(left);
+                    li.appendChild(el('span', 'lb-state', s.prints ? 'Wydrukowano ' + s.prints + '×' : 'do druku'));
+                    if (s.warning) li.title = s.warning;
+                    ul.appendChild(li);
+                    rows[s.id] = li;
+                });
+                inner.appendChild(ul);
+            }
+            var againCb = null;
+            if (again.length) {
+                var warn = el('div', 'lbl-bulk-warn');
+                warn.appendChild(el('div', null, '⚠ ' + again.length + ' ' + plural(again.length,
+                    'etykieta była już drukowana i zostanie pominięta', 'etykiety były już drukowane i zostaną pominięte', 'etykiet było już drukowanych i zostanie pominiętych')
+                    + '. Każda paczka musi mieć własną etykietę.'));
+                var lab = el('label');
+                againCb = el('input');
+                againCb.type = 'checkbox';
+                againCb.className = 'lbl-bulk-again';
+                lab.appendChild(againCb);
+                lab.appendChild(document.createTextNode('Drukuj je ponownie (tylko gdy poprzedni wydruk się nie udał)'));
+                warn.appendChild(lab);
+                inner.appendChild(warn);
+            }
+            if (data.missing.length) {
+                inner.appendChild(el('p', 'lbl-bulk-missing', 'Bez etykiety (pominięte): ' + data.missing.map(function (m) { return m.order; }).join(', ') + '.'));
+            }
+            var acts = el('div', 'lbl-bulk-acts');
+            var cancel = el('button', 'btn secondary lbl-bulk-cancel', all.length ? 'Anuluj' : 'Zamknij');
+            cancel.type = 'button';
+            cancel.addEventListener('click', close);
+            acts.appendChild(cancel);
+            var go = null;
+            function goLabel() {
+                var n = fresh.length + (againCb && againCb.checked ? again.length : 0);
+                go.textContent = 'Drukuj (' + n + ')';
+                go.disabled = n === 0;
+            }
+            if (all.length) {
+                go = el('button', 'btn lbl-bulk-go');
+                go.type = 'button';
+                acts.appendChild(go);
+                goLabel();
+                if (againCb) againCb.addEventListener('change', goLabel);
+                go.addEventListener('click', function () {
+                    var withAgain = !!(againCb && againCb.checked);
+                    var todo = all.filter(function (s) { return !s.prints || withAgain; });
+                    all.forEach(function (s) { if (todo.indexOf(s) < 0) { rows[s.id].classList.add('skip'); rows[s.id].querySelector('.lb-state').textContent = 'pominięta'; } });
+                    if (againCb) againCb.disabled = true;
+                    send(todo, rows, data.format, go, cancel);
+                });
+                go.focus();
+            } else {
+                cancel.focus();
+            }
+            inner.appendChild(acts);
+        }
+
+        function send(todo, rows, format, go, cancel) {
+            busy = true;
+            go.disabled = true;
+            cancel.disabled = true;
+            var sent = 0, failed = 0, i = 0;
+            function next() {
+                if (i >= todo.length) {
+                    busy = false;
+                    go.remove();
+                    cancel.disabled = false;
+                    cancel.textContent = 'Zamknij';
+                    cancel.focus();
+                    var msg = el('p', 'lbl-bulk-result', 'Wysłano do agenta druku: ' + sent + ' ' + plural(sent, 'etykieta', 'etykiety', 'etykiet') + '.'
+                        + (failed ? ' Nie udało się: ' + failed + ' - zobacz powyżej.' : ''));
+                    cancel.parentNode.parentNode.insertBefore(msg, cancel.parentNode);
+                    return;
+                }
+                var s = todo[i++], li = rows[s.id], state = li.querySelector('.lb-state');
+                go.textContent = 'Wysyłam ' + i + ' z ' + todo.length + '…';
+                state.textContent = 'wysyłam…';
+                fetch('label_download.php?shipment=' + s.id + '&printer=' + encodeURIComponent(format) + '&agent=1' + (s.prints ? '&again=1' : ''), {
+                    method: 'POST', body: new URLSearchParams({ csrf: csrf() })
+                })
+                    .then(function (r) { return r.json(); })
+                    .then(function (d) {
+                        li.classList.remove('again');
+                        if (d.ok) {
+                            sent++;
+                            li.classList.add('done');
+                            state.textContent = '✓ wysłano' + (d.prints > 1 ? ' (' + d.prints + '×)' : '');
+                        } else if (d.already) {
+                            // W międzyczasie wydrukował ją ktoś inny (np. z karty) - bez zgody nie drukujemy drugi raz.
+                            li.classList.add('skip');
+                            state.textContent = 'już wydrukowana - pominięta';
+                            li.title = d.warning || '';
+                        } else {
+                            failed++;
+                            li.classList.add('err');
+                            state.textContent = 'błąd';
+                            li.title = d.error || 'nieznany błąd';
+                        }
+                    })
+                    .catch(function () {
+                        failed++;
+                        li.classList.remove('again');
+                        li.classList.add('err');
+                        state.textContent = 'błąd';
+                        li.title = 'Nie udało się pobrać etykiety od przewoźnika albo połączyć z serwerem.';
+                    })
+                    .then(next);
+            }
+            next();
+        }
+
+        document.addEventListener('click', function (e) {
+            var btn = e.target.closest('.btn-labels');
+            if (!btn || btn.disabled) return;
+            var ids = [].map.call(document.querySelectorAll('.rowcheck:checked'), function (c) { return c.value; });
+            if (!ids.length) { alert('Zaznacz zamówienia, których etykiety wydrukować.'); return; }
+            btn.disabled = true;
+            fetch('labels_bulk.php?ids=' + ids.join(','), { headers: { Accept: 'application/json' } })
+                .then(function (r) { return r.json(); })
+                .then(function (d) {
+                    if (!d.ok) { alert(d.error || 'Nie udało się sprawdzić etykiet.'); return; }
+                    show(d);
+                })
+                .catch(function () { alert('Błąd połączenia z serwerem.'); })
+                .then(function () { btn.disabled = false; });
+        });
+    })();
 
     // ===== Wyszukiwanie na żywo (AJAX) =====
     var searchInput = document.getElementById('ordersSearchInput');

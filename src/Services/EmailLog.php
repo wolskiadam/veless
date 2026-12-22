@@ -277,6 +277,28 @@ final class EmailLog
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    /**
+     * Ostatnia udana wysyłka szablonu do klienta w tym zamówieniu (adres bez wielkości liter) albo null.
+     * Z $subject i $body: tylko wiadomość o tej samej treści (starsze wpisy bez treści - po samym temacie).
+     * @return array<string,mixed>|null
+     */
+    public function lastSent(int $wooOrderId, string $template, string $to, ?string $subject = null, ?string $body = null): ?array
+    {
+        $stmt = $this->pdo->prepare("SELECT * FROM email_log WHERE woo_order_id = ? AND type = 'automation' AND status = 'sent'
+            AND template_key = ? AND LOWER(recipient) = LOWER(?) ORDER BY id DESC");
+        $stmt->execute([$wooOrderId, mb_substr($template, 0, 100), mb_substr($to, 0, 190)]);
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            if ($subject !== null && $r['subject'] !== mb_substr($subject, 0, 255)) {
+                continue;
+            }
+            if ($body !== null && $r['body'] !== null && $r['body'] !== mb_substr(trim($body), 0, 20000)) {
+                continue;
+            }
+            return $r;
+        }
+        return null;
+    }
+
     public function count(array $filters): int
     {
         [$w, $p] = $this->where($filters);

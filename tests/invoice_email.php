@@ -167,6 +167,50 @@ $html = implode('', array_column($parts, 'body'));
 check(count($mails) === 6 && str_contains($head, 'To: <obsluga@example.test>') && str_contains($html, 'zamówienia <strong>#77</strong>')
     && str_contains($html, 'href="https://crm.example.test/public/admin/order_view.php?id=1001#msgThread"'), 'client message e-mail links to the order in the panel');
 
+// --- Ten sam e-mail z automatyzacji nie idzie do klienta drugi raz (cofnięty i ponownie ustawiony status) ---
+$pdo->exec("ALTER TABLE woo_orders ADD COLUMN pase_status TEXT");
+$pdo->exec("CREATE TABLE order_statuses (id INTEGER PRIMARY KEY, status_key TEXT, label TEXT, position INTEGER);
+    INSERT INTO order_statuses (status_key, label, position) VALUES ('ready', 'Do wysłania', 1), ('shipped', 'Wysłane', 2);
+    CREATE TABLE automation_rules (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, event TEXT, is_active INTEGER, priority INTEGER,
+        conditions TEXT, actions TEXT, action_type TEXT NULL, action_params TEXT NULL);
+    INSERT INTO email_templates (tpl_key, name, subject, body, is_active) VALUES
+        ('ready', 'Paczka gotowa', 'Zamówienie {{order_number}} spakowane', '<p>Numer paczki: {{waybill}}</p>', 1),
+        ('parcel', 'Paczka w drodze', 'Paczka w drodze', '<p>Numer: {{waybill}}</p>', 1),
+        ('state', 'Zmiana statusu', 'Status', '<p>Status: {{status}}</p>', 1);");
+AutomationRuleRepository::migrate($pdo);
+Pase\Services\AuditTrail::migrate($pdo);
+$rules = new AutomationRuleRepository($pdo);
+$rules->save(null, 'Do wysłania - e-mail', 'status.changed', true, 10, [['field' => 'pase_status', 'op' => 'eq', 'value' => 'ready']],
+    [['type' => 'send_email', 'params' => ['template' => 'ready']]]);
+$rules->save(null, 'Przesyłka - e-mail', 'shipment.created', true, 10, [], [['type' => 'send_email', 'params' => ['template' => 'parcel']]]);
+$statuses = new Pase\Services\OrderStatusService($pdo, new Pase\Repository\IntegrationAccountRepository($pdo), new Pase\Repository\OrderStatusRepository($pdo));
+$n = count($sent());
+$msg = $statuses->change(1003, 'ready');
+check(count($sent()) === $n + 1 && !str_contains($msg, RuleEngine::MAIL_REPEATED), 'first status change sends the e-mail');
+$statuses->change(1003, 'shipped');
+$pdo->exec("INSERT INTO shipments (woo_order_id, status, waybill_no) VALUES (1003, 'created', 'PACZKA-1')");   // treść byłaby teraz inna
+$msg = $statuses->change(1003, 'ready');
+check(count($sent()) === $n + 1, 'same template not sent again when the status comes back');
+check(str_contains($msg, 'Klient dostał już e-mail „Paczka gotowa”') && str_contains($msg, RuleEngine::MAIL_REPEATED), 'person changing the status is warned');
+$hist = $pdo->query("SELECT * FROM audit_events WHERE order_id = 1003 AND action = 'email.repeat_skipped'")->fetchAll();
+check(count($hist) === 1 && str_contains($hist[0]['after_json'], 'Paczka gotowa') && !str_contains($hist[0]['after_json'], '@'), 'skipped e-mail noted in the order history, without the address');
+check($statuses->changeBulk([1003, 1004], 'shipped') === [2, 0, 0] && $statuses->changeBulk([1003, 1004], 'ready') === [2, 0, 1] && count($sent()) === $n + 2,
+    'bulk change: one e-mail skipped, the other order gets its first');
+$pdo->exec("UPDATE woo_orders SET customer_email = 'nowy@example.test', payload = '{\"number\":\"1003\"}' WHERE woo_order_id = 1003");
+$statuses->change(1003, 'shipped'); $statuses->change(1003, 'ready');
+check(count($sent()) === $n + 3, 'corrected address still gets the e-mail');
+
+$engine->dispatch('shipment.created', 1003, ['shipment_waybill' => 'PACZKA-1']);
+$engine->dispatch('shipment.created', 1003, ['shipment_waybill' => 'PACZKA-1']);
+check(count($sent()) === $n + 4, 'shipment e-mail with identical content sent once');
+$engine->dispatch('shipment.created', 1003, ['shipment_waybill' => 'PACZKA-2']);
+check(count($sent()) === $n + 5, 'second parcel with a new number gets its own e-mail');
+
+$rules->save(null, 'Każdy status', 'status.changed', true, 20, [], [['type' => 'send_email', 'params' => ['template' => 'state']]]);
+$engine->dispatch('status.changed', 1002, ['status' => 'processing']);
+$engine->dispatch('status.changed', 1002, ['status' => 'completed']);
+check(count($sent()) === $n + 7, 'template with {{status}} goes out for each different status');
+
 proc_terminate($proc);
 exec('rm -rf ' . escapeshellarg(PASE_ROOT));
 echo "\ninvoice_email: {$checks} checks passed\n";

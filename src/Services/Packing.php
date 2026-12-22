@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Pase\Services;
 
 use PDO;
+use Pase\Domain\OrderStatus;
 use Pase\Repository\SettingsRepository;
 use Pase\Support\AdminSession;
 
@@ -33,6 +34,9 @@ final class Packing
     public const SETTING_BROWSE_STATUSES = 'PACKING_BROWSE_STATUSES';
     /** Domyślnie nie pokazujemy zamówień wysłanych, anulowanych i zwróconych. */
     private const NOT_TO_PACK = ['shipped', 'cancelled', 'refunded', 'completed'];
+
+    /** Wynik „Spakowano” / „Nie spakowano”, gdy status z ustawień cofnąłby zamówienie (np. z „Wysłane”). */
+    public const STATUS_KEPT = 'status bez zmian';
 
     private const PHOTO_EXT = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'heic'];
 
@@ -203,6 +207,8 @@ final class Packing
             'note'      => trim($mergeNote . "\n" . trim((string) $note)),
             'status'    => ['key' => (string) ($row['pase_status'] ?? ''), 'label' => $st['label'] ?? (string) ($row['pase_status'] ?? ''),
                             'color' => $st['color'] ?? '#888888'],
+            // „Spakowano” nie cofnie tego statusu (np. „Wysłane”) - ekran ostrzega przed zapisem.
+            'statusLocked' => $this->doneStatusGoesBack((string) ($row['pase_status'] ?? '')),
             'state'     => $state['state'],
             'problem'   => $state['note'],
             'packedAt'  => $state['packed_at'],
@@ -399,10 +405,56 @@ final class Packing
         }
         $current = $this->pdo->prepare('SELECT pase_status FROM woo_orders WHERE woo_order_id = ?');
         $current->execute([$id]);
-        if ((string) $current->fetchColumn() === $status) {
+        $now = (string) $current->fetchColumn();
+        if ($now === $status) {
             return null;
         }
+        if ($this->goesBack($now, $status)) {
+            return self::STATUS_KEPT;
+        }
         return $changeStatus($id, $status);
+    }
+
+    /**
+     * Czy ustawienie $target cofnęłoby zamówienie, które jest już za pakowaniem: wysłane, anulowane, zwrócone
+     * albo w statusie własnym zmapowanym na „wysłane” w sklepie / Allegro. Pakowanie nigdy nie cofa takiego
+     * statusu - cofnięcie poszłoby do kanału i drugi raz uruchomiło automatyzacje (e-mail do klienta).
+     */
+    private function goesBack(string $current, string $target): bool
+    {
+        if ($current === '' || $current === $target) {
+            return false;
+        }
+        if (in_array($current, self::NOT_TO_PACK, true)) {
+            return true;
+        }
+        $sent = static fn(string $s): bool => $s === OrderStatus::SHIPPED || OrderStatus::toWoo($s) === 'completed'
+            || in_array(OrderStatus::toAllegro($s), ['SENT', 'PICKED_UP'], true);
+        if (!$sent($current)) {
+            return false;
+        }
+        if (!$sent($target)) {
+            return true;
+        }
+        // Oba znaczą „wysłane” w kanale - decyduje kolejność z Konfiguracja → Statusy zamówień.
+        try {
+            $stmt = $this->pdo->prepare('SELECT status_key, position FROM order_statuses WHERE status_key IN (?, ?)');
+            $stmt->execute([$current, $target]);
+            $pos = $stmt->fetchAll(PDO::FETCH_KEY_PAIR);
+        } catch (\PDOException) {
+            return false;
+        }
+        return (int) ($pos[$current] ?? 0) > (int) ($pos[$target] ?? 0);
+    }
+
+    private function doneStatusGoesBack(string $current): bool
+    {
+        try {
+            $done = (string) ((new SettingsRepository($this->pdo))->get(self::SETTING_DONE_STATUS, '') ?? '');
+        } catch (\PDOException) {
+            return false;
+        }
+        return $done !== '' && $this->goesBack($current, $done);
     }
 
     // ------------------------------------------------------------------ zdjęcia paczki

@@ -208,6 +208,8 @@ try {
     $hasPw = $node !== '' && trim((string) shell_exec('NODE_PATH=' . escapeshellarg((string) getenv('NODE_PATH')) . ' ' . escapeshellarg($node)
         . ' -e "require(\'playwright\');console.log(1)" 2>/dev/null')) === '1';
     if ($hasPw) {
+        $pdo->exec("INSERT INTO order_statuses (status_key,label,color,position) VALUES ('shipped','Wysłane','#2f6f8f',5)");
+        $oi->execute([6, '73937006', 1206, 'Ewa Wysłana', 'woocommerce', json_encode($o2), 'shipped']);
         $pdo->exec('DELETE FROM packing_orders'); $pdo->exec('DELETE FROM packing_queue');
         $pdo->exec("UPDATE woo_orders SET pase_status = 'processing' WHERE woo_order_id IN (1, 2)");
         $env = 'BASE=' . escapeshellarg($base) . ' SHOTS=' . escapeshellarg((string) (getenv('SHOTS') ?: "$temp/shots"))
@@ -216,6 +218,7 @@ try {
         ok($rc === 0, 'Browser run (desktop + phone)');
         ok($pdo->query('SELECT pase_status FROM woo_orders WHERE woo_order_id = 1')->fetchColumn() === 'packed', 'Browser: order packed and status set');
         ok((int) $pdo->query("SELECT COUNT(*) FROM packing_devices WHERE revoked_at IS NULL")->fetchColumn() === 1, 'Browser: phone paired by QR link');
+        ok($pdo->query('SELECT pase_status FROM woo_orders WHERE woo_order_id = 6')->fetchColumn() === 'shipped', 'Browser: shipped order keeps its status');
     } else {
         echo "SKIP: browser part (no Playwright)\n";
     }

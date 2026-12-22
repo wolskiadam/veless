@@ -34,8 +34,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && canEdit()) {
         $newStatus = $_POST['bulk_pase_status'] ?? '';
         if ($ids && $statusRepo->keyExists($newStatus)) {
             $svc = new OrderStatusService($pdo, new IntegrationAccountRepository($pdo), $statusRepo, $config['allegro'] ?? []);
-            [$ok, $syncErr] = $svc->changeBulk($ids, $newStatus);
-            $bulkFlash = t('orders.flash.status', ['ok' => $ok]) . ($syncErr ? t('orders.flash.syncerr', ['n' => $syncErr]) : '');
+            [$ok, $syncErr, $mailRepeated] = $svc->changeBulk($ids, $newStatus);
+            $bulkFlash = t('orders.flash.status', ['ok' => $ok]) . ($syncErr ? t('orders.flash.syncerr', ['n' => $syncErr]) : '')
+                . ($mailRepeated ? t('orders.flash.mailrepeated', ['n' => $mailRepeated]) : '');
         } else {
             $bulkFlash = t('orders.flash.pickone');
         }

@@ -225,15 +225,19 @@ final class PackingApi
 
     /**
      * Krótki komunikat na ekran pakowania: nowy status, a pełny opis z OrderStatusService tylko
-     * wtedy, gdy wysyłka statusu do sklepu / Allegro się nie udała (to trzeba zauważyć).
+     * wtedy, gdy wysyłka statusu do sklepu / Allegro się nie udała albo klient dostał już ten e-mail
+     * (to trzeba zauważyć).
      */
     private static function statusNote(array $order, ?string $msg): ?string
     {
         if ($msg === null) {
             return null;
         }
+        if ($msg === Packing::STATUS_KEPT) {
+            return 'status bez zmian: ' . $order['status']['label'];
+        }
         $note = 'status: ' . $order['status']['label'];
-        return str_contains($msg, 'nie powiód') || str_contains($msg, 'Nieprawidłowy') ? $note . ' (' . $msg . ')' : $note;
+        return str_contains($msg, 'nie powiód') || str_contains($msg, \Pase\Automation\RuleEngine::MAIL_REPEATED) || str_contains($msg, 'Nieprawidłowy') ? $note . ' (' . $msg . ')' : $note;
     }
 
     private function settings(SettingsRepository $settings): array

@@ -338,4 +338,7 @@ check($ship([['status' => 'created', 'tracking_status' => 'delivered'], ['status
 check($ship([['status' => 'created', 'tracking_status' => 'returned']])['state'] === 'bad', 'returned parcel is red');
 check($ship([['status' => 'created', 'tracking_status' => 'delivered']], 'completed')['state'] === 'ok', 'delivered green also on a completed order');
 
+// Link dla człowieka: DPD od razu na szczegóły paczki (statusy pobieramy dalej z findPackage).
+check(ShipmentTracking::trackingUrl(['waybill_no' => '1053762950573U', 'courier_code' => 'Kurier DPD']) === 'https://tracktrace.dpd.com.pl/parcelDetails?typ=1&p1=1053762950573U', 'link DPD: szczegóły paczki');
+
 echo "\n{$checks} checks passed\n";

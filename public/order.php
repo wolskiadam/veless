@@ -458,7 +458,7 @@ $trackingUrl = static function (?string $courier, ?string $waybill): ?string {
     if (str_contains($c, 'inpost') || str_contains($c, 'paczkomat')) {
         return 'https://inpost.pl/sledzenie-przesylek?number=' . rawurlencode($waybill);
     }
-    if (str_contains($c, 'dpd'))   { return 'https://tracktrace.dpd.com.pl/parcelDetails?p1=' . rawurlencode($waybill); }
+    if (str_contains($c, 'dpd'))   { return 'https://tracktrace.dpd.com.pl/parcelDetails?typ=1&p1=' . rawurlencode($waybill); }
     if (str_contains($c, 'gls'))   { return 'https://gls-group.com/PL/pl/sledzenie-paczek?match=' . rawurlencode($waybill); }
     if (str_contains($c, 'dhl'))   { return 'https://www.dhl.com/pl-pl/home/sledzenie.html?tracking-id=' . rawurlencode($waybill); }
     if (str_contains($c, 'pocz'))  { return 'https://emonitoring.poczta-polska.pl/?numer=' . rawurlencode($waybill); }

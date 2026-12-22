@@ -827,7 +827,7 @@ final class ShipmentTracking
     /** Strony śledzenia przewoźników (numer listu doklejany na końcu). */
     private const TRACKING_URLS = [
         'INPOST'        => 'https://inpost.pl/sledzenie-przesylek?number=',
-        'DPD'           => 'https://tracktrace.dpd.com.pl/findPackage?typ=1&q=',
+        'DPD'           => 'https://tracktrace.dpd.com.pl/parcelDetails?typ=1&p1=',
         'DHL'           => 'https://www.dhl.com/pl-pl/home/sledzenie-przesylek.html?tracking-id=',
         'GLS'           => 'https://gls-group.com/PL/pl/sledzenie-paczek?match=',
         'UPS'           => 'https://www.ups.com/track?loc=pl_PL&tracknum=',

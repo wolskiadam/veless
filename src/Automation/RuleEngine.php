@@ -48,6 +48,18 @@ final class RuleEngine
     /** @var array<string,true> "zamówienie:status" ustawione już w bieżącym łańcuchu */
     private static array $chainStatuses = [];
 
+    /** Fragment komunikatu o pominiętym powtórnym e-mailu (szukają go ekrany zmiany statusu). */
+    public const MAIL_REPEATED = 'nie wysłano go drugi raz';
+
+    /**
+     * Zdarzenia, przy których klient dostaje dany szablon tylko raz na zamówienie. Przy pozostałych
+     * (przesyłki, dokumenty) ten sam szablon może wrócić z nową treścią, np. z numerem drugiej paczki.
+     */
+    private const MAIL_ONCE_EVENTS = ['order.imported', 'status.changed', 'order.paid'];
+
+    /** @var list<string> ostrzeżenia dla osoby, która wywołała zdarzenie (takeNotices) */
+    private static array $notices = [];
+
     public function __construct(
         private readonly PDO $pdo,
         private readonly AutomationRuleRepository $rules,
@@ -76,6 +88,9 @@ final class RuleEngine
             return 0;
         }
 
+        if (self::$depth === 0) {
+            self::$notices = [];
+        }
         self::$depth++;
         try {
             // Rozszerzenia dostają każde zdarzenie zamówienia, także bez reguł (hak automation.event).
@@ -98,7 +113,7 @@ final class RuleEngine
                     continue;
                 }
                 foreach ($rule['actions'] as $action) {
-                    $this->executeAction($wooOrderId, $rule, $action, $payload);
+                    $this->executeAction($wooOrderId, $rule, $action, $payload, $event);
                 }
                 $applied++;
                 Logger::info("Automatyzacja [{$event}]: reguła #{$rule['id']} '{$rule['name']}' zastosowana do zamówienia {$wooOrderId}");
@@ -446,7 +461,7 @@ final class RuleEngine
     /**
      * Wykonuje pojedynczą akcję reguły. $action = ['type' => ..., 'params' => [...]].
      */
-    private function executeAction(int $wooOrderId, array $rule, array $action, array $payload): void
+    private function executeAction(int $wooOrderId, array $rule, array $action, array $payload, string $event): void
     {
         $type   = $action['type'] ?? '';
         $params = $action['params'] ?? [];
@@ -463,7 +478,7 @@ final class RuleEngine
                 break;
 
             case 'send_email':
-                $this->sendEmail($wooOrderId, $rule, (string) ($params['template'] ?? ''), $payload);
+                $this->sendEmail($wooOrderId, $rule, (string) ($params['template'] ?? ''), $payload, $event);
                 break;
 
             case 'send_sms':
@@ -544,7 +559,7 @@ final class RuleEngine
     }
 
     /** Wysyła e-mail wg szablonu do klienta zamówienia (adres z payloadu / woo_orders). */
-    private function sendEmail(int $wooOrderId, array $rule, string $tplKey, array $payload): void
+    private function sendEmail(int $wooOrderId, array $rule, string $tplKey, array $payload, string $event = ''): void
     {
         if ($tplKey === '') {
             Logger::warn("Automatyzacja: akcja send_email bez szablonu (reguła #{$rule['id']})");
@@ -577,6 +592,10 @@ final class RuleEngine
         $subject = Mailer::render($tpl['subject'], $vars);
         $body    = Mailer::renderHtml($tpl['body'], $vars);
 
+        if ($this->mailRepeated($wooOrderId, $rule, $tpl, $to, $subject, $body, $event)) {
+            return;
+        }
+
         // Szablon z fakturą: bez PDF z wFirma nie wysyłamy („faktura wystawiona” bez faktury tylko myli klienta).
         // Wpis w dzienniku e-maili pokazuje powód, czemu klient go nie dostał.
         $meta = ['type' => 'automation', 'template' => $tplKey, 'order_id' => $wooOrderId];
@@ -597,6 +616,59 @@ final class RuleEngine
         if (!$ok) {
             Logger::error("Automatyzacja: e-mail (reguła #{$rule['id']}) do {$to} nie wysłany: {$msg}");
         }
+    }
+
+    /**
+     * Klient nie dostaje dwa razy tego samego e-maila (np. gdy zamówienie wróciło do wcześniejszego statusu).
+     * Powtórkę pomijamy, zapisujemy w historii zamówienia i zgłaszamy osobie, która zmieniła status.
+     */
+    private function mailRepeated(int $wooOrderId, array $rule, array $tpl, string $to, string $subject, string $body, string $event): bool
+    {
+        $key = (string) $tpl['tpl_key'];
+        // Jeden wspólny szablon „zmienił się status” z {{status}} w treści to za każdym razem inna wiadomość.
+        $once = in_array($event, self::MAIL_ONCE_EVENTS, true)
+            && !preg_match('/\{\{\s*(status|shipment_status)\s*\}\}/', $tpl['subject'] . ' ' . $tpl['body']);
+        if (!$once && !empty($tpl['attach_invoice'])) {
+            return false;   // treść ta sama, ale załącznik (faktura) może być nowy
+        }
+        try {
+            $log = new \Pase\Services\EmailLog($this->pdo);
+            $prev = $once ? $log->lastSent($wooOrderId, $key, $to)
+                : $log->lastSent($wooOrderId, $key, $to, $subject, \Pase\Services\EmailLog::bodyText($body));
+        } catch (\Throwable) {
+            return false;   // brak dziennika e-maili nie wstrzymuje wysyłki
+        }
+        if ($prev === null) {
+            return false;
+        }
+
+        $when = (new \DateTimeImmutable((string) $prev['created_at'], new \DateTimeZone('UTC')))
+            ->setTimezone(new \DateTimeZone('Europe/Warsaw'))->format('d.m.Y H:i');
+        $name = (string) (($tpl['name'] ?? '') ?: $key);
+        self::$notices[] = "Klient dostał już e-mail „{$name}” ({$when}), więc " . self::MAIL_REPEATED . '.';
+        Logger::info("Automatyzacja: e-mail '{$key}' (reguła #{$rule['id']}) dla zamówienia {$wooOrderId} pominięty - wysłany już {$when}");
+        try {
+            (new \Pase\Services\AuditTrail($this->pdo))->record($wooOrderId, 'email.repeat_skipped', [],
+                ['email' => ['szablon' => $name, 'wysłany wcześniej' => $when]]);
+        } catch (\Throwable $e) {
+            Logger::warn("Automatyzacja: nie zapisano w historii pominiętego e-maila (zamówienie {$wooOrderId}) - " . $e->getMessage());
+        }
+        return true;
+    }
+
+    /**
+     * Ostrzeżenia z zakończonego łańcucha reguł (odczyt czyści listę). W środku łańcucha puste -
+     * zbiera je dopiero zmiana statusu, od której łańcuch się zaczął.
+     * @return list<string>
+     */
+    public static function takeNotices(): array
+    {
+        if (self::$depth > 0) {
+            return [];
+        }
+        $out = array_values(array_unique(self::$notices));
+        self::$notices = [];
+        return $out;
     }
 
     /**

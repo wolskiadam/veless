@@ -51,6 +51,9 @@ final class OrderStatusService
         // Przed pętlą reguł chroni RuleEngine (setStatus / MAX_DEPTH).
         $msg = $this->syncToChannel($wooOrderId, $newStatus);
         $this->dispatchStatusChanged($wooOrderId, $newStatus);
+        foreach (RuleEngine::takeNotices() as $notice) {
+            $msg .= ' ' . $notice;
+        }
         return $msg . $this->propagateToMerged($wooOrderId, $newStatus);
     }
 
@@ -163,15 +166,16 @@ final class OrderStatusService
 
     /**
      * @param int[] $ids
-     * @return array{0:int,1:int} [ok, błędy syncu]
+     * @return array{0:int,1:int,2:int} [ok, błędy syncu, zamówienia z pominiętym powtórnym e-mailem]
      */
     public function changeBulk(array $ids, string $newStatus): array
     {
         if (!$this->statuses->keyExists($newStatus)) {
-            return [0, 0];
+            return [0, 0, 0];
         }
         $ok = 0;
         $syncErr = 0;
+        $repeated = 0;
         foreach ($ids as $id) {
             $id = (int) $id;
             if ($id <= 0) {
@@ -182,7 +186,10 @@ final class OrderStatusService
             if (str_contains($msg, 'nie powiódł')) {
                 $syncErr++;
             }
+            if (str_contains($msg, RuleEngine::MAIL_REPEATED)) {
+                $repeated++;
+            }
         }
-        return [$ok, $syncErr];
+        return [$ok, $syncErr, $repeated];
     }
 }

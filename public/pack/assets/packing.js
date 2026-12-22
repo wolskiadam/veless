@@ -99,7 +99,7 @@
         const t = $('pkToast');
         t.textContent = msg; t.className = 'pk-toast ' + kind; t.hidden = false;
         clearTimeout(toastTimer);
-        toastTimer = setTimeout(() => { t.hidden = true; }, kind === 'bad' ? 4500 : 2800);
+        toastTimer = setTimeout(() => { t.hidden = true; }, kind === 'bad' || msg.length > 70 ? 6000 : 2800);
     }
     function confirmBox(title, text, okLabel = 'OK') {
         return new Promise((resolve) => {
@@ -383,6 +383,9 @@
             if (!await confirmBox('Nie wszystko jest spakowane', 'Brakuje ' + missing + ' szt. Oznaczyć zamówienie jako spakowane mimo to?', 'Spakowano mimo to')) return;
             force = true;
         }
+        // Zamówienie jest już dalej (np. „Wysłane”): serwer nie cofnie statusu, ale pakujący ma o tym wiedzieć.
+        if (o.statusLocked && !await confirmBox('Zamówienie ma już status „' + o.status.label + '”',
+            'Oznaczyć je mimo to jako spakowane? Status zostanie bez zmian i klient nie dostanie kolejnego e-maila.', 'Oznacz jako spakowane')) return;
         const data = await api('packed', { id: o.id, force: force ? 1 : '' }, true);
         if (!data.ok) { toast(data.error || 'Nie zapisano.', 'bad'); beep(false); return; }
         beep(true);

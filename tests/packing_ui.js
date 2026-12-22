@@ -89,6 +89,26 @@ const fail = (m) => { throw new Error('FAIL (browser): ' + m); };
         await page.waitForFunction(() => document.querySelector('.pk-card.active .pk-card-num').textContent === '73937002');
         await page.screenshot({ path: `${SHOTS}/${++n}-desktop-next.png` });
 
+        // zamówienie już wysłane: ostrzeżenie, a po potwierdzeniu status zostaje „Wysłane”
+        await page.goto(BASE + 'admin/packing.php?ids=6');
+        await page.waitForSelector('.pk-item');
+        await page.locator('.pk-item').first().locator('.pk-all').click();
+        await page.waitForSelector('.pk-item.full');
+        await page.click('#pkDone');
+        await page.waitForSelector('#pkConfirmDialog[open]');
+        if (!(await page.innerText('#pkConfirmTitle')).includes('Wysłane')) fail('warning names the current status');
+        await page.screenshot({ path: `${SHOTS}/${++n}-desktop-already-shipped.png` });
+        await page.click('#pkConfirmDialog button[value=cancel]');
+        if (await page.locator('.pk-card.st-packed').count()) fail('cancel leaves the order unpacked');
+        await page.click('#pkDone');
+        await page.click('#pkConfirmOk');
+        await page.waitForSelector('.pk-card.st-packed');
+        if (!(await page.innerText('#pkToast')).includes('status bez zmian: Wysłane')) fail('toast says the status stays');
+        if ((await page.innerText('#pkStatus')) !== 'Wysłane') fail('status not moved back');
+        pass('already shipped order: warning, status kept');
+        await page.goto(BASE + 'admin/packing.php?ids=1,2&open=2');
+        await page.waitForFunction(() => document.querySelector('.pk-card.active .pk-card-num')?.textContent === '73937002');
+
         // QR do telefonu
         await page.click('#pkQr');
         await page.waitForSelector('#pkQrDialog[open]');

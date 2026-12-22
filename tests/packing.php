@@ -85,6 +85,33 @@ $settings->setMany([Packing::SETTING_REQUIRE_ALL => '0']);
 $p->reset(2, 'Ola');
 [$o] = $p->markPacked(2, 'Ola', $settings, $changer);
 check($o['state'] === 'packed', 'Setting allows packing incomplete orders');
+// zamówienie już wysłane / anulowane: „Spakowano” zapisuje pakowanie, ale nie cofa statusu
+$calls = [];
+foreach (['shipped' => 'Wysłane', 'cancelled' => 'Anulowane'] as $key => $label) {
+    $pdo->prepare("INSERT INTO order_statuses (status_key,label,color,position) VALUES (?,?,'#2a7',9)")->execute([$key, $label]);
+    $pdo->prepare('UPDATE woo_orders SET pase_status = ? WHERE woo_order_id = 2')->execute([$key]);
+    check($p->order(2)['statusLocked'] === true, "$label: screen warns before packing");
+    [$code, $body] = (new PackingApi($pdo, ['user_id' => 2, 'user_name' => 'Ola', 'can_edit' => true, 'is_admin' => false, 'panel' => false], Closure::fromCallable($changer)))->handle('packed', ['id' => 2]);
+    check($code === 200 && $body['order']['state'] === 'packed' && $body['order']['status']['key'] === $key && $calls === []
+        && $body['message'] === 'status bez zmian: ' . $label, "$label: packed, status not moved back");
+}
+[$o] = $p->markProblem(2, 'Brak towaru', 'Ola', $settings, $changer);
+check($o['state'] === 'problem' && $o['status']['key'] === 'cancelled' && $calls === [], 'Not packed: status not moved back either');
+// status własny zmapowany na „wysłane” w Allegro
+\Pase\Domain\OrderStatus::useMapLoader(static fn(): array => ['out_allegro' => ['courier' => 'SENT', 'packed' => 'READY_FOR_SHIPMENT']]);
+$pdo->exec("INSERT INTO order_statuses (status_key,label,color,position) VALUES ('courier','U kuriera','#2a7',5)");
+$pdo->exec("UPDATE woo_orders SET pase_status = 'courier' WHERE woo_order_id = 2");
+$p->markPacked(2, 'Ola', $settings, $changer);
+check($calls === [], 'Custom status mapped to sent is not moved back');
+$settings->setMany([Packing::SETTING_DONE_STATUS => 'shipped']);
+check($p->order(2)['statusLocked'] === false, 'Moving forward to shipped still allowed');
+$p->markPacked(2, 'Ola', $settings, $changer);
+check($calls === [[2, 'shipped']], 'Packed sets shipped from an earlier status');
+$settings->setMany([Packing::SETTING_DONE_STATUS => 'packed']);
+\Pase\Domain\OrderStatus::useMapLoader(null);
+$pdo->exec("UPDATE woo_orders SET pase_status = 'packed' WHERE woo_order_id = 2");
+$pdo->exec("DELETE FROM order_statuses WHERE status_key IN ('shipped', 'cancelled', 'courier')");
+$calls = [[1, 'packed']];
 $o = $p->setPacked(1, 0, 1, 'Ola');
 check($o['state'] === 'open' && $o['packedAt'] === null, 'Changing a count reopens a packed order');
 [$o, $msg] = $p->markProblem(1, '  Brak towaru ', 'Ola', $settings, $changer);

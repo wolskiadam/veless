@@ -380,6 +380,7 @@ return [
     'orders.perpage_label' => 'Zamówień na stronę:',
     'orders.flash.status'  => 'Zmieniono status dla {ok} zamówień.',
     'orders.flash.syncerr' => ' Synchronizacja do sklepu nie powiodła się dla {n}.',
+    'orders.flash.mailrepeated' => ' Klient dostał już ten e-mail wcześniej, więc nie wysłano go drugi raz (zamówień: {n}).',
     'orders.flash.pickone' => 'Zaznacz zamówienia i wybierz status.',
     'orders.flash.trashed' => 'Przeniesiono do kosza: {n}.',
     'orders.flash.restored'=> 'Przywrócono: {n}.',

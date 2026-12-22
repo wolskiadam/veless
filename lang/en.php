@@ -380,6 +380,7 @@ return [
     'orders.perpage_label' => 'Orders per page:',
     'orders.flash.status'  => 'Status changed for {ok} orders.',
     'orders.flash.syncerr' => ' Sync to the shop failed for {n}.',
+    'orders.flash.mailrepeated' => ' The customer had already received this e-mail, so it was not sent again (orders: {n}).',
     'orders.flash.pickone' => 'Select orders and choose a status.',
     'orders.flash.trashed' => 'Moved to trash: {n}.',
     'orders.flash.restored'=> 'Restored: {n}.',

@@ -66,6 +66,11 @@ final class Migrator
             Logger::warn('Auto-migracja: products.min_stock - ' . $e->getMessage());
         }
         try {
+            \Pase\Services\WooOrderStock::migrate($this->pdo);   // sprzedaż w sklepie Woo zdejmuje stan CRM
+        } catch (\Throwable $e) {
+            Logger::warn('Auto-migracja: woo_order_stock - ' . $e->getMessage());
+        }
+        try {
             \Pase\Services\VariantParentImages::migrate($this->pdo);   // products.parent_images - zdjęcia produktu głównego wariantu
         } catch (\Throwable $e) {
             Logger::warn('Auto-migracja: products.parent_images - ' . $e->getMessage());

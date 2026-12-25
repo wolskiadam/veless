@@ -8,6 +8,7 @@ use Pase\Domain\OrderStatus;
 use Pase\Repository\WooOrderRepository;
 use Pase\Services\ActualStock;
 use Pase\Services\PaymentFailure;
+use Pase\Services\WooOrderStock;
 use Pase\Support\Logger;
 
 /**
@@ -26,7 +27,8 @@ final class WooOrderImportHandler
         private readonly WooOrderRepository $repo,
         private readonly ?RuleEngine $ruleEngine = null,
         private readonly ?ActualStock $actualStock = null,
-        private readonly ?PaymentFailure $paymentFailure = null
+        private readonly ?PaymentFailure $paymentFailure = null,
+        private readonly ?WooOrderStock $orderStock = null
     ) {}
 
     public function handle(array $payload): void
@@ -89,7 +91,16 @@ final class WooOrderImportHandler
             ['status' => $fields['status'], 'total' => $fields['total']]
         );
 
-        // Stan faktyczny: sprzedaż w sklepie odejmujemy raz, anulowanie oddaje (stan Woo pilnuje sam sklep).
+        // Stan CRM: sprzedaż w sklepie zdejmujemy raz, anulowanie oddaje; nowy stan idzie do sklepu i na Allegro.
+        if ($this->orderStock !== null) {
+            try {
+                $this->orderStock->apply((int) ($fields['integration_id'] ?? 0), $wooOrderId, $payload);
+            } catch (\Throwable $e) {
+                Logger::error("WooOrderImport: stan CRM dla #{$wooOrderId} nie zmieniony", ['error' => $e->getMessage()]);
+            }
+        }
+
+        // Stan faktyczny: sprzedaż w sklepie odejmujemy raz, anulowanie oddaje.
         if ($this->actualStock !== null) {
             try {
                 $this->actualStock->applyWooOrder((int) ($fields['integration_id'] ?? 0), $wooOrderId, $payload);

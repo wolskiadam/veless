@@ -113,6 +113,7 @@ jobs:
       - run: php tests/product_name_http.php
       - run: php tests/variant_parent_images.php
       - run: php tests/actual_stock.php
+      - run: php tests/woo_order_stock.php
       - run: php tests/gs1.php
       - run: php tests/payu.php
       - run: php tests/payu_http.php
@@ -166,6 +167,11 @@ jobs:
           CRM_TEST_MYSQL_USER: root
           CRM_TEST_MYSQL_PASSWORD: isolated-test-only
       - run: php tests/orders_sync_now_mysql.php
+        env:
+          CRM_TEST_MYSQL: '1'
+          CRM_TEST_MYSQL_USER: root
+          CRM_TEST_MYSQL_PASSWORD: isolated-test-only
+      - run: php tests/woo_order_stock_mysql.php
         env:
           CRM_TEST_MYSQL: '1'
           CRM_TEST_MYSQL_USER: root

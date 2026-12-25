@@ -102,6 +102,9 @@ nazwy, opisy, zdjęcia, kategorie, atrybuty, EAN, wymiary.</p>
 <p><strong>CRM jako master:</strong> stany i ceny CRM (<code>pase_stock</code>/<code>pase_price</code>)
 przy reimporcie <em>nie są</em> nadpisywane danymi ze sklepu. Kierunek synchronizacji ustawiasz
 w integracji. Zmianę stanu w CRM worker wypycha do sklepu.</p>
+<p><strong>Sprzedaż w sklepie</strong> zdejmuje stan w CRM (raz na zamówienie), a nowy stan idzie też na Allegro.
+Zamówienie anulowane, nieudane albo cofnięte do „oczekuje na płatność” oddaje sztuki. Zwrócony towar przyjmujesz na stan
+w Zwrotach. Stan produktu bez wpisanej liczby się nie zmienia, podobnie gdy źródłem stanów jest sklep.</p>
 <p><strong>Masowa edycja</strong> stanów/cen, <strong>usuwanie</strong> oraz <strong>podgląd produktu</strong>
 (galeria, opisy, atrybuty) są dostępne na liście produktów.</p>
 <p><strong>Niski stan:</strong> każdy produkt może mieć <em>minimalny stan</em> (podgląd produktu albo

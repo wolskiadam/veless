@@ -51,6 +51,18 @@ final class Queue
     }
 
     /**
+     * Zadanie cykliczne: jak enqueue(), ale zakończone (wykonane albo z błędem) zadanie o tym samym kluczu nie blokuje
+     * nowego. Bez tego klucz żył w kolejce do czyszczenia historii (domyślnie 14 dni) i cykl realnie się nie powtarzał.
+     * Czekające lub właśnie wykonywane zostaje - drugiego nie dokładamy.
+     */
+    public function enqueueRecurring(string $jobType, array $payload, string $dedupKey, int $maxAttempts = 3): bool
+    {
+        $this->pdo->prepare('DELETE FROM job_queue WHERE dedup_key = ? AND status IN (?, ?)')
+            ->execute([$dedupKey, JobStatus::Done->value, JobStatus::Failed->value]);
+        return $this->enqueue($jobType, $payload, $dedupKey, $maxAttempts);
+    }
+
+    /**
      * Wskrzesza zadanie, które wcześniej padło (status failed), z nowym payloadem.
      * Dzięki temu ponowne pobranie z Allegro naprawia zamówienie, które kiedyś się
      * wyłożyło (np. na brakującym SKU), zamiast po cichu pomijać je jako duplikat.

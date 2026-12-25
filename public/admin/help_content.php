@@ -598,7 +598,8 @@ przy każdym przebiegu sprawdza, którym przepływom minął interwał, i kolejk
 <ul>
     <li><strong>Pobieranie nowych zamówień</strong> — zaciąga zamówienia nowsze niż ostatnio
         pobrane (uzupełnia webhook, gdyby któryś nie dotarł).</li>
-    <li><strong>Synchronizacja stanów</strong> — wypycha stany CRM → sklep (gdy CRM jest masterem).</li>
+    <li><strong>Synchronizacja stanów</strong> — porównuje stany ze sklepem i wysyła z CRM te, które się różnią
+        dłużej niż 5 minut (gdy CRM jest masterem). Najczęściej co 15 minut; zwykłe zmiany stanu idą do sklepu od razu.</li>
     <li><strong>Synchronizacja cen</strong> — wypycha ceny CRM → sklep (cena regularna).</li>
     <li><strong>Auto-import produktów</strong> — odświeża katalog produktów ze sklepu.</li>
 </ul>

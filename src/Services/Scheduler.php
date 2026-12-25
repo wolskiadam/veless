@@ -196,6 +196,11 @@ final class Scheduler
                 continue; // wstrzymany w panelu - znacznik nie rusza, więc po wznowieniu ruszy od razu
             }
             $lastAt = (int) ($this->settings->get($atKey, '0') ?? '0');
+            // Stany: nowe porównanie całego katalogu najczęściej co ShopStockSync::MIN_EVERY; trwające idzie porcjami co minutę.
+            if ($flow === 'stock') {
+                $everyMin = max($everyMin, ShopStockSync::MIN_EVERY);
+                $this->continueStockRound($now);
+            }
             if ($now - $lastAt < $everyMin * 60) {
                 continue; // jeszcze nie czas
             }
@@ -203,8 +208,8 @@ final class Scheduler
             try {
                 $n = match ($flow) {
                     'orders'   => $this->pullOrders(),
-                    'stock'    => $this->pushStockPrice('stock'),
-                    'price'    => $this->pushStockPrice('price'),
+                    'stock'    => $this->startStockRound(),
+                    'price'    => $this->pushPrices(),
                     'products' => $this->pullProducts(),
                     'tracking' => $this->trackShipments(),
                     default    => 0,
@@ -473,29 +478,34 @@ final class Scheduler
         return $queued;
     }
 
-    /**
-     * Cykliczny wypych stanów/cen PASE -> sklep. Kolejkuje woo.stock.push per produkt
-     * (handler wypycha stan i/lub cenę zależnie od pola 'what'). Tu tylko kolejkujemy
-     * te produkty, które mają powiązanie ze sklepem (woo_product_id).
-     *
-     * @param 'stock'|'price' $what
-     */
-    private function pushStockPrice(string $what): int
+    /** Cykliczne porównanie stanów ze sklepami; wysyłane są tylko różnice (ShopStockSync). */
+    private function startStockRound(): int
     {
-        $ids = (new ProductRepository($this->pdo))->pushableIds(2000);
+        (new ShopStockSync($this->pdo, $this->settings, $this->queue))->start();
+        return 0;
+    }
+
+    private function continueStockRound(int $now): void
+    {
+        try {
+            $sync = new ShopStockSync($this->pdo, $this->settings, $this->queue);
+            if ($sync->active() && ($n = $sync->tick($now)) > 0) {
+                Logger::info("Scheduler[stock]: różnic stanów wysłanych do sklepu: {$n}.");
+            }
+        } catch (\Throwable $e) {
+            Logger::warn('Scheduler[stock] błąd: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Cykliczny wypych cen CRM -> sklep: woo.stock.push per produkt powiązany ze sklepem (woo_product_id).
+     * Klucz bez czasu: kolejna wysyłka tego samego produktu dopiero po wyczyszczeniu wykonanej z kolejki.
+     */
+    private function pushPrices(): int
+    {
         $queued = 0;
-        foreach ($ids as $pid) {
-            // Stany: każdy interwał wysyła od nowa. Ceny zostają przy zwykłym enqueue (raz na czas życia historii kolejki).
-            $add = $what === 'stock' ? $this->queue->enqueueRecurring(...) : $this->queue->enqueue(...);
-            if ($add(
-                'woo.stock.push',
-                // Bez Allegro: cykliczny przebieg po wszystkich produktach to tysiące PATCH-y i ryzyko
-                // nadpisania stanu, zanim zamówienie z Allegro zdąży zejść do CRM. Allegro dostaje
-                // stan przy każdej realnej zmianie (edycja, zamówienie, zwrot).
-                ['product_id' => $pid, 'what' => $what, 'allegro' => false],
-                // Dedup per produkt+rodzaj: nie dubluj, jeśli poprzednie jeszcze czeka.
-                "woo.stock.push:{$what}:{$pid}"
-            )) {
+        foreach ((new ProductRepository($this->pdo))->pushableIds(2000) as $pid) {
+            if ($this->queue->enqueue('woo.stock.push', ['product_id' => $pid, 'what' => 'price', 'allegro' => false], "woo.stock.push:price:{$pid}")) {
                 $queued++;
             }
         }

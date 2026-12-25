@@ -16,7 +16,6 @@ spl_autoload_register(static function (string $class): void {
 use Pase\Queue\JobRunner;
 use Pase\Queue\Queue;
 use Pase\Repository\SettingsRepository;
-use Pase\Services\Scheduler;
 use Pase\Support\Migrator;
 
 $checks = 0;
@@ -58,14 +57,10 @@ try {
     check($stock() === 10 && $pushes("woo.stock.push:{$pid}:woo:501:%") === 2, 'Cancelled order gives the stock back and queues another push');
 
     $key = "woo.stock.push:stock:{$pid}";
-    $tick = static function () use ($pdo, $settings, $queue): void {
-        $settings->setMany(['SYNC_STOCK_EVERY' => '15', 'SYNC_STOCK_AT' => '0']);
-        (new Scheduler($pdo, $settings, $queue, []))->run();
-    };
+    $tick = static fn(): bool => $queue->enqueueRecurring('woo.stock.push', ['product_id' => $pid, 'what' => 'stock', 'allegro' => false], $key);
     $tick();
     $first = (int) $pdo->query("SELECT id FROM job_queue WHERE dedup_key = '{$key}'")->fetchColumn();
-    $tick();
-    check($first > 0 && $first === (int) $pdo->query("SELECT id FROM job_queue WHERE dedup_key = '{$key}'")->fetchColumn(), 'Recurring stock push still waiting is not doubled');
+    check($first > 0 && !$tick() && $first === (int) $pdo->query("SELECT id FROM job_queue WHERE dedup_key = '{$key}'")->fetchColumn(), 'Recurring stock push still waiting is not doubled');
     $queue->complete($first, 'ok');
     $tick();
     $row = $pdo->query("SELECT id, status FROM job_queue WHERE dedup_key = '{$key}'")->fetchAll();

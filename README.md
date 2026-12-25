@@ -429,7 +429,9 @@ znacznik ostatniego uruchomienia. Klucze: `SYNC_ORDERS_EVERY`, `SYNC_STOCK_EVERY
 
 - **Pobieranie zamówień** — `OrderSource::fetchOrders` z `after` = `MAX(date_created)` danej
   integracji (tylko nowsze), kolejkuje `woo.order.import` (dedup chroni przed duplikatami).
-- **Sync stanów / cen** — kolejkuje `woo.stock.push` per produkt z `what` = `stock`/`price`.
+- **Sync stanów** — `ShopStockSync`: porównuje katalog ze sklepem porcjami i kolejkuje `woo.stock.push` tylko dla
+  różnic, które utrzymały się 5 minut; nowy obchód najczęściej co 15 minut.
+- **Sync cen** — kolejkuje `woo.stock.push` per produkt z `what` = `price`.
   `WooStockPushHandler` wypycha stan i/lub cenę przez `Warehouse::pushStock` / `pushPrice`
   (cena = `regular_price`; tylko gdy `stock_master='pase'`).
 - **Auto-import produktów** — `Warehouse::fetchProducts`, kolejkuje `woo.product.import`.

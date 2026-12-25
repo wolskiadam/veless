@@ -295,7 +295,9 @@ $lastAllegroCallAt  = 0.0; // mikroczas ostatniego żądania do Allegro
 $processed = 0;
 
 for ($i = 0; $i < $batchSize; $i++) {
-    $job = $queue->reserveNext();
+    // Najpierw zamówienia: zdejmują stan w CRM, więc wysyłka stanów za nimi idzie już z właściwą liczbą
+    // (a cykliczny wypych setek produktów nie opóźnia nowych zamówień).
+    $job = $queue->reserveNext(JobRunner::ORDER_IMPORT_TYPES) ?? $queue->reserveNext();
     if ($job === null) {
         break; // brak gotowych zadań
     }

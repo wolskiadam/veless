@@ -14,7 +14,7 @@ use Pase\Support\Logger;
  * tylko nasz: nic go nie wysyła do Woo ani Allegro. Pusty (NULL) = jeszcze nie policzony - wtedy nic
  * go nie zmienia. Wpisany schodzi przy każdej sprzedaży i wraca przy przyjęciu zwrotu na stan:
  *  - Allegro: ProductRepository::decrementStockBySku (razem ze stanem w CRM),
- *  - sklep Woo: applyWooOrder() poniżej (Woo samo pilnuje swojego stanu, więc tylko faktyczny),
+ *  - sklep Woo: applyWooOrder() poniżej (stan w CRM zdejmuje osobno WooOrderStock),
  *  - zwrot przyjęty na stan: OrderReturns::restock.
  * Zamówienie ze sklepu liczymy tylko, jeśli złożono je po wpisaniu stanu faktycznego
  * (actual_stock_set_at) - starsze są już w tej liczbie (np. import historii zamówień).

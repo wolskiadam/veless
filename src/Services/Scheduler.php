@@ -485,7 +485,9 @@ final class Scheduler
         $ids = (new ProductRepository($this->pdo))->pushableIds(2000);
         $queued = 0;
         foreach ($ids as $pid) {
-            if ($this->queue->enqueue(
+            // Stany: każdy interwał wysyła od nowa. Ceny zostają przy zwykłym enqueue (raz na czas życia historii kolejki).
+            $add = $what === 'stock' ? $this->queue->enqueueRecurring(...) : $this->queue->enqueue(...);
+            if ($add(
                 'woo.stock.push',
                 // Bez Allegro: cykliczny przebieg po wszystkich produktach to tysiące PATCH-y i ryzyko
                 // nadpisania stanu, zanim zamówienie z Allegro zdąży zejść do CRM. Allegro dostaje

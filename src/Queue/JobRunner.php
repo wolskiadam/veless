@@ -68,7 +68,8 @@ final class JobRunner
             'woo.stock.sync' => new StockSyncHandler(new ProductMappingRepository($this->pdo),
                 AllegroPlugin::makeClient($this->pdo, $this->allegroConfig())),
             'woo.order.import' => new WooOrderImportHandler(new WooOrderRepository($this->pdo), $this->ruleEngine(),
-                new \Pase\Services\ActualStock($this->pdo), new \Pase\Services\PaymentFailure($this->pdo)),
+                new \Pase\Services\ActualStock($this->pdo), new \Pase\Services\PaymentFailure($this->pdo),
+                new \Pase\Services\WooOrderStock($this->pdo, new Queue($this->pdo))),
             'woo.product.import' => new WooProductImportHandler(new ProductRepository($this->pdo),
                 \Pase\Services\WooCustomFields::withShopMedia($this->pdo)),
             // Wypych stanu z CRM: sklep + oferty Allegro (wcześniej Allegro dostawało stan tylko przez webhook sklepu).

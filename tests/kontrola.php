@@ -245,6 +245,30 @@ try {
     $job = $pdo->query("SELECT * FROM job_queue WHERE dedup_key LIKE 'woo.stock.push:2:kontrola:%'")->fetch();
     ok(str_contains($msg, 'dla 1 produktu') && $job && json_decode($job['payload'], true) === ['product_id' => 2, 'what' => 'stock']
         && (new Store($pdo))->stock('allegro')[0]['pushed_at'] !== null, 'Stock push queues the CRM stock and marks the mismatch');
+    // ---- Po wysłaniu stanów: wynik odświeża się sam, gdy kolejka skończy
+    $store = new Store($pdo);
+    $settings->setMany(['EXT_KONTROLA_RUN' => json_encode(['started' => $now + 9000, 'finished' => $now + 9000, 'pending' => []])]);
+    $at = $now + 9000;
+    $ck = new Checks($pdo, [], static fn() => $allegro, static fn(array $a) => $woo, $tester, $at);
+    $rn = new Runner($ck, $store, $settings, ['every' => '0'], null);
+    $store->save($ck->run('data.stock_woo.1', $ck->definitions()['data.stock_woo.1']), $at);
+    $settings->setMany(['EXT_KONTROLA_WOO_CURSOR_1' => '4']);
+    $before = array_column($store->stock('woo:1'), 'product_id');
+    ok(in_array(1, array_map('intval', $before), true) && !isset($rn->results($at)['data.stock_woo.1']['pushed']), 'Mismatch listed, nothing sent yet');
+    $fx->run('stock.push:woo:1', $at + 60);
+    $ck->setNow($at + 120);
+    $calls = count($woo->calls);
+    $rn->tick($at + 120);
+    ok(count($woo->calls) === $calls && ($rn->results($at + 120)['data.stock_woo.1']['pushed']['count'] ?? 0) === count(array_unique($before)), 'Push still queued: no re-check, page says it was sent');
+    $pdo->exec("UPDATE job_queue SET status = 'done' WHERE job_type = 'woo.stock.push'");
+    $pdo->exec('UPDATE products SET pase_stock = 4 WHERE id = 1');   // sklep (udawany) ma 4 = wysłany stan
+    $ck->setNow($at + 180);
+    $rn->tick($at + 180);
+    $res = $rn->results($at + 180)['data.stock_woo.1'];
+    ok(!in_array(1, array_map('intval', array_column($store->stock('woo:1'), 'product_id')), true) && !isset($res['pushed'])
+        && str_contains($res['summary'], 'Po wysłaniu stanów sprawdzono ponownie') && $settings->get('EXT_KONTROLA_WOO_CURSOR_1') === '4',
+        'Queue done: only the sent products are compared again, list refreshed, catalogue cursor untouched');
+
     $msg = $fx->run('tracking.refresh', $now);
     ok(str_contains($msg, 'Sprawdzono 1 paczkę'), 'Tracking refresh checks stale shipments');
     $thrown = false;

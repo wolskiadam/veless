@@ -104,11 +104,13 @@ final class Checks
         $d['tasks.paused'] = ['group' => 'tasks', 'title' => 'Wstrzymane procesy', 'live' => true, 'run' => fn(): array => $this->paused()];
         $d['tasks.queue_failed'] = ['group' => 'tasks', 'title' => 'Zadania z błędem', 'live' => true, 'run' => fn(): array => $this->queueFailed()];
         $d['tasks.queue_stuck'] = ['group' => 'tasks', 'title' => 'Zadania, które czekają za długo', 'live' => true, 'run' => fn(): array => $this->queueStuck()];
-        $d['data.stock_allegro'] = ['group' => 'data', 'title' => 'Stany CRM a Allegro', 'network' => true, 'run' => fn(): array => $this->stockAllegro()];
+        $d['data.stock_allegro'] = ['group' => 'data', 'title' => 'Stany CRM a Allegro', 'network' => true, 'run' => fn(): array => $this->stockAllegro(),
+            'channel' => 'allegro', 'recheck' => fn(array $ids): array => $this->stockAllegro()];
         foreach ($this->accounts() as $acc) {
             if ((string) $acc['type'] === 'woocommerce') {
                 $d['data.stock_woo.' . (int) $acc['id']] = ['group' => 'data', 'title' => 'Stany CRM a sklep ' . $acc['name'], 'network' => true,
-                    'run' => fn(): array => $this->stockWoo($acc)];
+                    'run' => fn(): array => $this->stockWoo($acc),
+                    'channel' => 'woo:' . (int) $acc['id'], 'recheck' => fn(array $ids): array => $this->stockWoo($acc, $ids)];
             }
         }
         $d['data.orders_no_product'] = ['group' => 'data', 'title' => 'Zamówienia z pozycją spoza magazynu', 'run' => fn(): array => $this->ordersWithoutProduct()];
@@ -392,7 +394,8 @@ final class Checks
             static fn(array $r): string => 'oferta ' . $r['ref']);
     }
 
-    private function stockWoo(array $acc): array
+    /** @param list<int>|null $only tylko te produkty (ponowne sprawdzenie po wysłaniu stanów), bez ruszania kolejki po katalogu */
+    private function stockWoo(array $acc, ?array $only = null): array
     {
         $accId = (int) $acc['id'];
         $channel = 'woo:' . $accId;
@@ -402,7 +405,11 @@ final class Checks
         $cursor = (int) ($this->settings->get($cursorKey, '0') ?? '0');
         $where = 'woo_product_id IS NOT NULL AND woo_product_id > 0 AND pase_stock IS NOT NULL AND '
             . ($single ? '(source_integration_id = ? OR source_integration_id IS NULL)' : 'source_integration_id = ?');
-        $st = $this->pdo->prepare("SELECT id, sku, pase_stock, woo_product_id, woo_variation_id FROM products WHERE {$where} AND id > ? ORDER BY id LIMIT 300");
+        if ($only !== null) {
+            $where .= ' AND id IN (' . implode(',', array_map('intval', $only) ?: [0]) . ')';
+            $cursor = 0;
+        }
+        $st = $this->pdo->prepare("SELECT id, sku, pase_stock, woo_product_id, woo_variation_id FROM products WHERE {$where} AND id > ? ORDER BY id" . ($only === null ? ' LIMIT 300' : ''));
         $st->execute([$accId, $cursor]);
         $rows = $st->fetchAll(PDO::FETCH_ASSOC);
         if ($rows === [] && $cursor > 0) {
@@ -410,7 +417,7 @@ final class Checks
             $rows = $st->fetchAll(PDO::FETCH_ASSOC);
         }
         $last = $cursor;
-        if ($rows === []) {
+        if ($rows === [] && $only === null) {
             $store->clearStock($channel);
             return self::result('skip', 'Żaden produkt w CRM nie jest powiązany z tym sklepem.');
         }
@@ -420,7 +427,7 @@ final class Checks
         $parents = [];
         foreach ($rows as $r) {
             if ((int) ($r['woo_variation_id'] ?? 0) > 0) {
-                if (!isset($parents[(int) $r['woo_product_id']]) && count($parents) >= 15) {
+                if ($only === null && !isset($parents[(int) $r['woo_product_id']]) && count($parents) >= 15) {
                     break;
                 }
                 $parents[(int) $r['woo_product_id']][(int) $r['woo_variation_id']] = $r;
@@ -469,8 +476,14 @@ final class Checks
                 $check($r, $wpid . ':' . $vid);
             }
         }
+        if ($only !== null) {
+            $store->syncStock($channel, $found, array_values(array_unique(array_merge($checked, $only))), $this->now());
+            return $this->stockResult($store->stock($channel), $channel, 'w sklepie', 'Po wysłaniu stanów sprawdzono ponownie '
+                . self::plural(count($checked), 'produkt', 'produkty', 'produktów') . '. Resztę katalogu sprawdzają kolejne przebiegi.', static fn(array $r): string => '');
+        }
         $this->settings->setMany([$cursorKey => (string) $last]);
-        $store->syncStock($channel, $found, $checked, $this->now());
+        // Produkt z wysyłką w kolejce zostaje na liście, dopóki nie da się go porównać.
+        $store->syncStock($channel, $found, array_values(array_filter($checked, static fn(int $id): bool => !isset($busy[$id]))), $this->now());
         $cnt = $this->pdo->prepare("SELECT COUNT(*) FROM products WHERE {$where}");
         $cnt->execute([$accId]);
         $total = (int) $cnt->fetchColumn();
@@ -699,7 +712,7 @@ final class Checks
     }
 
     /** Produkty, których stan właśnie czeka w kolejce na wysłanie - różnica jest wtedy chwilowa. @return array<int,true> */
-    private function pendingStockPush(): array
+    public function pendingStockPush(): array
     {
         $out = [];
         foreach ($this->pdo->query("SELECT payload FROM job_queue WHERE job_type = 'woo.stock.push' AND status IN ('pending', 'reserved') LIMIT 5000")->fetchAll(PDO::FETCH_COLUMN) as $json) {

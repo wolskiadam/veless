@@ -75,7 +75,11 @@ try {
         . 'if (!function_exists("t")) { function t($k, $v = []) { return \Pase\Support\I18n::t($k, $v); } } }'
         . 'return ["db" => [], "allegro" => []];';
     file_put_contents("$temp/config/config.php", $boot);
-    file_put_contents("$temp/config/database.php", '<?php return static function ($db) { $pdo = new PDO("sqlite:" . PASE_ROOT . "/test.sqlite", null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]); \\Pase\\Support\\Runtime::setPdo($pdo); return $pdo; };');
+    file_put_contents("$temp/config/database.php", '<?php return static function ($db) { // Kolejka pisze składnią MySQL (INSERT IGNORE, UTC_TIMESTAMP).
+        $pdo = new class("sqlite:" . PASE_ROOT . "/test.sqlite", null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]) extends PDO {
+            public function prepare(string $q, array $o = []): PDOStatement|false { return parent::prepare(str_replace("INSERT IGNORE", "INSERT OR IGNORE", $q), $o); }
+        };
+        $pdo->sqliteCreateFunction("UTC_TIMESTAMP", static fn(): string => gmdate("Y-m-d H:i:s")); \\Pase\\Support\\Runtime::setPdo($pdo); return $pdo; };');
     file_put_contents("$temp/public/admin/db_admin.php", '<?php $config = require dirname(__DIR__, 2) . "/config/config.php"; $pdo = (require PASE_ROOT . "/config/database.php")($config["db"]);');
 
     // Udawany sklep WooCommerce: zamówienia (test połączenia), produkty po ID i warianty.
@@ -224,6 +228,15 @@ try {
     ok(request($vi, 'admin/ext.php?page=kontrola.napraw', ['csrf' => csrfOf(request($vi, 'admin/index.php')['body']), 'fix' => 'queue.retry'])['status'] === 403, 'Viewer cannot run fixes');
     $r = request($ola, 'admin/ext.php?page=kontrola.napraw', ['csrf' => csrfOf($b), 'fix' => 'nieznana']);
     ok(str_contains(request($ola, 'admin/ext.php?page=kontrola.stan')['body'], 'Nieznana naprawa'), 'Unknown fix is refused');
+
+    // ---- Wysłanie stanów z CRM: widać to przy sprawdzeniu, aż nie odbędzie się następne
+    $b = request($ola, 'admin/ext.php?page=kontrola.stan')['body'];
+    preg_match('/name="fix" value="(stock\.push:woo:\d+)"><input type="hidden" name="check" value="([^"]+)"/', $b, $m);
+    ok(isset($m[2]) && !str_contains($b, 'przekazany do wysłania') && str_contains($b, 'nadpiszą stany w sklepie i na Allegro'), 'Push button asks before overwriting; no sent note yet');
+    request($ola, 'admin/ext.php?page=kontrola.napraw', ['csrf' => csrfOf($b), 'fix' => $m[1], 'check' => $m[2]]);
+    $b = request($ola, 'admin/ext.php?page=kontrola.stan')['body'];
+    $row = substr($b, (int) strpos($b, 'id="' . $m[2] . '"'), 1500);
+    ok(str_contains($row, 'przekazany do wysłania') && str_contains($row, 'dla 1 produktu') && str_contains($row, 'sprzed wysyłki'), 'After the click the row itself says the stock was sent and the list is older');
 
     // ---- Lista zamówień z ?ids=
     $l = request($ola, 'admin/index.php?ids=601,603');

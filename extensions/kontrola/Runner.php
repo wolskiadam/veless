@@ -18,6 +18,7 @@ final class Runner
     public const RUN_KEY = 'EXT_KONTROLA_RUN';
     public const ALERT_KEY = 'EXT_KONTROLA_ALERT';
     private const TICK_BUDGET = 25.0;
+    private const RETRY_KEY = 'EXT_KONTROLA_RECHECK_AFTER';
 
     /**
      * @param array<string,mixed> $cfg ustawienia rozszerzenia
@@ -54,6 +55,7 @@ final class Runner
     /** Krok pracy w tle. @return string|null co zrobiono (do logu) */
     public function tick(int $now): ?string
     {
+        $this->recheckPushed($now);
         $s = $this->state();
         if ($s['pending'] === []) {
             $every = $this->every();
@@ -68,10 +70,38 @@ final class Runner
         return $done > 0 ? "Kontrola stanu: sprawdzono {$done}" . ($this->state()['pending'] === [] ? ', koniec przebiegu.' : '.') : null;
     }
 
+    /**
+     * Po „Wyślij stany z CRM”: gdy kolejka skończyła wysyłać, porównuje wysłane produkty jeszcze raz, żeby strona
+     * nie pokazywała różnic, których już nie ma (bez czekania na następny przebieg).
+     */
+    private function recheckPushed(int $now): void
+    {
+        $busy = null;
+        foreach ($this->checks->definitions() as $id => $def) {
+            $sent = isset($def['recheck']) ? $this->store->awaiting((string) $def['channel']) : null;
+            if ($sent === null || $now < (int) $this->settings->get(self::RETRY_KEY, '0')) {
+                continue;
+            }
+            $busy ??= $this->checks->pendingStockPush();
+            if (array_intersect_key(array_flip($sent['ids']), $busy) !== []) {
+                continue;   // jeszcze w kolejce - w następnej minucie
+            }
+            try {
+                $r = ($def['recheck'])($sent['ids']);
+            } catch (\Throwable $e) {
+                // Sklep albo Allegro nie odpowiada: stary wynik zostaje, kolejna próba za 10 minut.
+                $this->settings->setMany([self::RETRY_KEY => (string) ($now + 600)]);
+                continue;
+            }
+            $this->store->save($this->checks->run($id, ['run' => static fn(): array => $r] + $def), $now);
+        }
+    }
+
     /** Wszystkie sprawdzenia od razu (przycisk „Sprawdź teraz”). */
     public function runAll(int $now, string $by): void
     {
         $this->step($this->start($now, $by), $now, INF);
+        $this->recheckPushed($now);   // wysłane produkty spoza bieżącej porcji katalogu
     }
 
     private function start(int $now, string $by): array
@@ -115,6 +145,10 @@ final class Runner
                 $out[$id] = $this->checks->run($id, $def) + ['checked_at' => gmdate('Y-m-d H:i:s', $now), 'live' => true, 'since' => $saved[$id]['since'] ?? ''];
             } elseif (isset($saved[$id])) {
                 $out[$id] = $saved[$id];
+                // „Wyślij stany z CRM”: dopóki wysłanych produktów nie porównano ponownie, strona mówi, że lista jest sprzed wysyłki.
+                if (isset($def['channel']) && ($sent = $this->store->awaiting((string) $def['channel'])) !== null) {
+                    $out[$id]['pushed'] = ['count' => count($sent['ids']), 'at' => $sent['at']];
+                }
             } else {
                 $out[$id] = ['id' => $id, 'group' => $def['group'], 'title' => $def['title'], 'state' => 'none', 'summary' => 'Jeszcze nie sprawdzono.'];
             }

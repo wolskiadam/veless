@@ -17,7 +17,7 @@ link do właściwej strony i, tam gdzie się da, przycisk naprawy.
 | | zadania z błędem z 7 dni | żółte, czerwone od 20 · naprawa: „Ponów zadania z błędem” |
 | | zadania utknięte / czekające > 30 min | czerwone: utknięte, > 200 czekających albo > 3 h · naprawa: „Odblokuj” |
 | Zgodność danych | stany CRM a Allegro (aktywne oferty, SKU z sygnatury albo z Powiązań) | żółte: różnica widziana w dwóch przebiegach · naprawa: „Wyślij stany z CRM” |
-| | stany CRM a każdy sklep WooCommerce (po 300 produktów na przebieg, po kolei) | jak wyżej |
+| | stany CRM a każdy sklep WooCommerce (do 300 produktów i 15 produktów z wariantami na przebieg, po kolei) | jak wyżej |
 | | zamówienia z pozycją spoza magazynu CRM | żółte |
 | | wysłane bez numeru przesyłki (bez odbioru osobistego i wirtualnych) | żółte |
 | | opłacone bez paragonu i faktury po N dniach (gdy jest wFirma albo KSeF) | żółte |
@@ -57,3 +57,6 @@ Hooks::addFilter('health.checks', function (array $checks): array {
 
 `php tests/kontrola.php` (sprawdzenia, przebieg, mail, naprawy) i `php tests/kontrola_http.php` (strona w panelu,
 role, udawany sklep WooCommerce; z `SHOTS=katalog NODE_PATH=...` zrzuty przez `tests/kontrola_ui.js`).
+
+Po „Wyślij stany z CRM” wysłane produkty są porównywane ponownie, gdy tylko kolejka skończy wysyłkę (cron co minutę),
+niezależnie od porcji katalogu. Do tego czasu przy sprawdzeniu widać, że lista jest sprzed wysyłki.

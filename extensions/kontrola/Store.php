@@ -123,13 +123,17 @@ final class Store
         $this->pdo->prepare('DELETE FROM ext_kontrola_stock WHERE channel = ?')->execute([$channel]);
     }
 
-    /** Ile produktów kanału wysłano od podanej chwili (UTC) i kiedy ostatnio. @return array{count:int,at:string}|null */
-    public function pushedSince(string $channel, string $since): ?array
+    /**
+     * Produkty wysłane z CRM, których od tamtej pory nie porównano ze sklepem (last_seen = ostatnie porównanie wiersza).
+     * @return array{ids:list<int>,at:string}|null
+     */
+    public function awaiting(string $channel): ?array
     {
-        $st = $this->pdo->prepare('SELECT COUNT(DISTINCT product_id) AS n, MAX(pushed_at) AS pushed FROM ext_kontrola_stock WHERE channel = ? AND pushed_at >= ?');
-        $st->execute([$channel, $since]);
-        $r = $st->fetch(PDO::FETCH_ASSOC);
-        return $r && (int) $r['n'] > 0 ? ['count' => (int) $r['n'], 'at' => (string) $r['pushed']] : null;
+        $st = $this->pdo->prepare('SELECT product_id, pushed_at FROM ext_kontrola_stock WHERE channel = ? AND pushed_at >= last_seen');
+        $st->execute([$channel]);
+        $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+        return $rows === [] ? null
+            : ['ids' => array_values(array_unique(array_map('intval', array_column($rows, 'product_id')))), 'at' => (string) max(array_column($rows, 'pushed_at'))];
     }
 
     public function markPushed(string $channel, array $productIds, int $now): void

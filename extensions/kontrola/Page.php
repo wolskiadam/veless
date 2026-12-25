@@ -83,6 +83,13 @@ final class Page
             }
             $h .= '</section>';
         }
+        // Czekamy na wynik po wysłaniu stanów: strona sama się przeładowuje (najwyżej 15 minut od wysłania).
+        foreach ($results as $r) {
+            if (!empty($r['pushed']) && $now - Checks::ts($r['pushed']['at']) < 900) {
+                $h .= '<script>setTimeout(function () { location.reload(); }, 20000);</script>';
+                break;
+            }
+        }
         $h .= '<p class="ks-foot">Kontrola tylko czyta dane i pyta usługi o stan. Niczego nie zmienia sama - naprawy robi dopiero przycisk przy sprawdzeniu.'
             . ($ctx['isAdmin'] ? ' Ustawienia (co ile, adres do alarmów, progi): <a href="plugins.php">Konfiguracja → Wtyczki</a>.' : '') . '</p>';
         return $h;
@@ -105,7 +112,7 @@ final class Page
             . '<div class="ks-sum">' . $e((string) ($r['summary'] ?? '')) . '</div>';
         if (!empty($r['pushed'])) {
             $h .= '<div class="ks-sent" role="status"><b>Stan z CRM przekazany do wysłania</b> dla ' . Checks::plural((int) $r['pushed']['count'], 'produktu', 'produktów', 'produktów')
-                . ' (' . Checks::ago($now - (Checks::ts($r['pushed']['at']) ?: $now)) . '). Lista poniżej jest jeszcze sprzed wysyłki, odświeży ją kolejne sprawdzenie. '
+                . ' (' . Checks::ago($now - (Checks::ts($r['pushed']['at']) ?: $now)) . '). Lista poniżej jest jeszcze sprzed wysyłki. Gdy kolejka skończy, wynik odświeży się sam, zwykle w ciągu kilku minut. '
                 . 'Co i dokąd poszło: <a href="queue.php">Kolejka</a>, kolumna „Wynik”.</div>';
         }
         $items = is_array($r['items'] ?? null) ? $r['items'] : [];

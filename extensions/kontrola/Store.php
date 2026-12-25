@@ -123,6 +123,15 @@ final class Store
         $this->pdo->prepare('DELETE FROM ext_kontrola_stock WHERE channel = ?')->execute([$channel]);
     }
 
+    /** Ile produktów kanału wysłano od podanej chwili (UTC) i kiedy ostatnio. @return array{count:int,at:string}|null */
+    public function pushedSince(string $channel, string $since): ?array
+    {
+        $st = $this->pdo->prepare('SELECT COUNT(DISTINCT product_id) AS n, MAX(pushed_at) AS pushed FROM ext_kontrola_stock WHERE channel = ? AND pushed_at >= ?');
+        $st->execute([$channel, $since]);
+        $r = $st->fetch(PDO::FETCH_ASSOC);
+        return $r && (int) $r['n'] > 0 ? ['count' => (int) $r['n'], 'at' => (string) $r['pushed']] : null;
+    }
+
     public function markPushed(string $channel, array $productIds, int $now): void
     {
         foreach ($productIds as $pid) {

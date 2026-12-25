@@ -103,6 +103,11 @@ final class Page
             . '<div class="ks-title">' . $e((string) $r['title']) . ' <span class="pill ' . $pill . '">' . $label . '</span>'
             . ($meta !== [] ? '<span class="ks-meta">' . $e(implode(' · ', $meta)) . '</span>' : '') . '</div>'
             . '<div class="ks-sum">' . $e((string) ($r['summary'] ?? '')) . '</div>';
+        if (!empty($r['pushed'])) {
+            $h .= '<div class="ks-sent" role="status"><b>Stan z CRM przekazany do wysłania</b> dla ' . Checks::plural((int) $r['pushed']['count'], 'produktu', 'produktów', 'produktów')
+                . ' (' . Checks::ago($now - (Checks::ts($r['pushed']['at']) ?: $now)) . '). Lista poniżej jest jeszcze sprzed wysyłki, odświeży ją kolejne sprawdzenie. '
+                . 'Co i dokąd poszło: <a href="queue.php">Kolejka</a>, kolumna „Wynik”.</div>';
+        }
         $items = is_array($r['items'] ?? null) ? $r['items'] : [];
         if ($items !== []) {
             $count = (int) ($r['listed'] ?? count($items));
@@ -124,7 +129,9 @@ final class Page
         if (!empty($r['fix']['id']) && $ctx['canEdit'] && in_array($r['state'], ['warn', 'bad'], true)) {
             $h .= '<form method="post" action="' . $e(Hooks::pageUrl('kontrola.napraw')) . '"><input type="hidden" name="csrf" value="' . $e($ctx['csrf']) . '">'
                 . '<input type="hidden" name="fix" value="' . $e((string) $r['fix']['id']) . '"><input type="hidden" name="check" value="' . $e($r['id']) . '">'
-                . '<button class="btn" type="submit">' . $e((string) ($r['fix']['label'] ?? 'Napraw')) . '</button></form>';
+                . '<button class="btn" type="submit"' . (str_starts_with((string) $r['fix']['id'], 'stock.push:')
+                    ? ' onclick="return confirm(\'Stany z CRM nadpiszą stany w sklepie i na Allegro dla wszystkich produktów z tej listy. Wysłać?\')"' : '')
+                . '>' . $e((string) ($r['fix']['label'] ?? 'Napraw')) . '</button></form>';
         }
         if (!empty($r['link']['href'])) {
             $h .= '<a class="btn secondary" href="' . $e((string) $r['link']['href']) . '">' . $e((string) ($r['link']['label'] ?? 'Otwórz')) . '</a>';
@@ -158,6 +165,7 @@ final class Page
 .ks-title .pill { font-size:11px; padding:2px 8px; }
 .ks-meta { color:var(--ink-3); font-size:12px; font-weight:500; }
 .ks-sum { color:var(--ink-2); font-size:13.5px; margin-top:2px; overflow-wrap:anywhere; }
+.ks-sent { margin-top:6px; padding:7px 10px; border-radius:8px; background:var(--success-bg); color:var(--success-ink); font-size:13.5px; }
 .ks-skip .ks-title, .ks-skip .ks-sum { color:var(--ink-3); }
 .ks-items { margin-top:6px; font-size:13px; }
 .ks-items summary { cursor:pointer; color:var(--accent); font-weight:600; }

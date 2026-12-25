@@ -115,6 +115,11 @@ final class Runner
                 $out[$id] = $this->checks->run($id, $def) + ['checked_at' => gmdate('Y-m-d H:i:s', $now), 'live' => true, 'since' => $saved[$id]['since'] ?? ''];
             } elseif (isset($saved[$id])) {
                 $out[$id] = $saved[$id];
+                // „Wyślij stany z CRM” kliknięte po tym sprawdzeniu: zapisana lista jest sprzed wysyłki i strona musi to powiedzieć.
+                $fix = (string) ($saved[$id]['fix']['id'] ?? '');
+                if (str_starts_with($fix, 'stock.push:')) {
+                    $out[$id]['pushed'] = $this->store->pushedSince(substr($fix, strlen('stock.push:')), $saved[$id]['checked_at']);
+                }
             } else {
                 $out[$id] = ['id' => $id, 'group' => $def['group'], 'title' => $def['title'], 'state' => 'none', 'summary' => 'Jeszcze nie sprawdzono.'];
             }

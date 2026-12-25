@@ -114,6 +114,7 @@ jobs:
       - run: php tests/variant_parent_images.php
       - run: php tests/actual_stock.php
       - run: php tests/woo_order_stock.php
+      - run: php tests/shop_stock_sync.php
       - run: php tests/gs1.php
       - run: php tests/payu.php
       - run: php tests/payu_http.php

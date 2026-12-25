@@ -19,7 +19,7 @@ $settings = new SettingsRepository($pdo);
 // Definicje pól: klucz interwału => [etykieta, opis, znacznik ostatniego uruchomienia].
 $flows = [
     'SYNC_ORDERS_EVERY'   => ['Pobieranie nowych zamówień', 'Zaciąga nowe zamówienia ze WSZYSTKICH kanałów naraz — ze sklepów WooCommerce i z Allegro.', 'SYNC_ORDERS_AT'],
-    'SYNC_STOCK_EVERY'    => ['Synchronizacja stanów', 'Wypycha stany CRM → sklep (gdy CRM jest masterem stanów).', 'SYNC_STOCK_AT'],
+    'SYNC_STOCK_EVERY'    => ['Synchronizacja stanów', 'Porównuje stany ze sklepem i wysyła z CRM tylko te, które się różnią (gdy CRM jest masterem stanów). Zmiany stanu w CRM idą do sklepu od razu, niezależnie od tego ustawienia. Najczęściej co ' . \Pase\Services\ShopStockSync::MIN_EVERY . ' min.', 'SYNC_STOCK_AT'],
     'SYNC_PRICE_EVERY'    => ['Synchronizacja cen', 'Wypycha ceny CRM → sklep (regular_price).', 'SYNC_PRICE_AT'],
     'SYNC_PRODUCTS_EVERY' => ['Auto-import produktów', 'Cyklicznie odświeża katalog produktów ze sklepu.', 'SYNC_PRODUCTS_AT'],
     'SYNC_TRACKING_EVERY' => ['Śledzenie przesyłek', 'Sprawdza u przewoźników (przez API Allegro) etap nadanych paczek: w drodze, w doręczeniu, doręczona… Zmiana etapu uruchamia automatyzacje „Zmieniono status przesyłki u kuriera".', 'SYNC_TRACKING_AT'],
@@ -51,10 +51,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     foreach ($flows as $key => $_def) {
         $values[$key] = (string) max(0, (int) ($_POST[$key] ?? 0));
     }
+    $min = \Pase\Services\ShopStockSync::MIN_EVERY;
+    $raised = (int) $values['SYNC_STOCK_EVERY'] > 0 && (int) $values['SYNC_STOCK_EVERY'] < $min;
+    if ($raised) {
+        $values['SYNC_STOCK_EVERY'] = (string) $min;
+    }
     $settings->setMany($values);
 
     // PRG: komunikat do sesji + 303 na GET-a, żeby F5 nie powtarzało zapisu.
-    flash('Zapisano ustawienia synchronizacji.');
+    flash('Zapisano ustawienia synchronizacji.' . ($raised ? " Synchronizacja stanów: co {$min} min, częściej się nie da." : ''));
     redirectAfterPost();
 }
 

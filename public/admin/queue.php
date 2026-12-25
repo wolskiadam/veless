@@ -153,6 +153,10 @@ $statusLabels = [
 ];
 $statusLabel = static fn(string $s): string => $statusLabels[$s] ?? $s;
 
+// Godziny na stronie w czasie polskim (available_at jest w bazie w UTC).
+$plTime = static fn(int $ts): string =>
+    (new DateTimeImmutable('@' . $ts))->setTimezone(new DateTimeZone('Europe/Warsaw'))->format('Y-m-d H:i:s');
+
 // Ostatnie zamówienia z Allegro w wewnętrznym dzienniku - do wyboru przy resecie,
 // żeby nie trzeba było znać/szukać ID zamówienia z Allegro.
 $allegroLogLabels = [
@@ -163,10 +167,11 @@ $allegroLogLabels = [
     'completed'   => 'Ukończone',
     'failed'      => 'Błąd',
 ];
+// updated_at zapisuje MySQL w strefie swojej sesji, dlatego na znacznik czasu zamienia go baza.
 $allegroLogs = [];
 try {
     $allegroLogs = $pdo->query(
-        "SELECT * FROM order_logs WHERE source_platform = 'allegro' ORDER BY updated_at DESC LIMIT 50"
+        "SELECT *, UNIX_TIMESTAMP(updated_at) AS updated_ts FROM order_logs WHERE source_platform = 'allegro' ORDER BY updated_at DESC LIMIT 50"
     )->fetchAll(PDO::FETCH_ASSOC);
 } catch (\PDOException $e) {
     $allegroLogs = [];
@@ -227,7 +232,7 @@ require __DIR__ . '/header.php';
                     <td><span class="pill <?= $log['internal_status'] === 'failed' ? 'bad' : ($log['internal_status'] === 'completed' ? 'ok' : 'muted') ?>">
                         <?= htmlspecialchars($allegroLogLabels[$log['internal_status']] ?? $log['internal_status']) ?>
                     </span></td>
-                    <td style="font-size:12px;white-space:nowrap"><?= htmlspecialchars($log['updated_at']) ?></td>
+                    <td style="font-size:12px;white-space:nowrap"><?= htmlspecialchars($plTime((int) $log['updated_ts'])) ?></td>
                     <td style="max-width:240px;color:#c5221f;font-size:12px"><?= htmlspecialchars($log['last_error'] ?? '') ?></td>
                     <td style="text-align:right">
                         <form method="post" style="display:inline" onsubmit="return confirm('Zresetować zamówienie Allegro <?= htmlspecialchars($log['source_order_id']) ?>?')">
@@ -252,7 +257,7 @@ require __DIR__ . '/header.php';
                 <th style="width:28px"><input type="checkbox" id="selectAllJobs" aria-label="Zaznacz wszystkie widoczne zadania"></th>
             <?php endif; ?>
             <th>#</th><th>Typ</th><th>Status</th><th>Próby</th>
-            <th>Dostępne od (UTC)</th><th>Wynik / błąd</th><?php if ($canEdit): ?><th></th><?php endif; ?>
+            <th>Dostępne od</th><th>Wynik / błąd</th><?php if ($canEdit): ?><th></th><?php endif; ?>
         </tr>
         <?php if ($rows === []): ?>
             <tr><td colspan="<?= $canEdit ? 8 : 6 ?>" style="color:#888">Kolejka pusta.</td></tr>
@@ -266,7 +271,7 @@ require __DIR__ . '/header.php';
                 <td><code><?= htmlspecialchars($r['job_type']) ?></code><?php if (isset($jobSku[(int) $r['id']])): ?><div style="font-size:12px;color:#666">SKU <?= htmlspecialchars($jobSku[(int) $r['id']]) ?></div><?php endif; ?></td>
                 <td><span class="pill <?= $pillClass($r['status']) ?>"><?= htmlspecialchars($statusLabel($r['status'])) ?></span></td>
                 <td><?= (int)$r['attempts'] ?>/<?= (int)$r['max_attempts'] ?></td>
-                <td style="font-size:12px;white-space:nowrap"><?= htmlspecialchars($r['available_at']) ?></td>
+                <td style="font-size:12px;white-space:nowrap"><?= htmlspecialchars($plTime((int) strtotime($r['available_at'] . ' UTC'))) ?></td>
                 <td style="max-width:360px;font-size:12px">
                     <?php if (($r['last_error'] ?? '') !== ''): ?><span style="color:#c5221f"><?= htmlspecialchars($r['last_error']) ?></span>
                     <?php elseif (($r['result'] ?? '') !== ''): ?><?= htmlspecialchars($r['result']) ?><?php endif; ?>

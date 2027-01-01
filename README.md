@@ -280,6 +280,7 @@ W trybie demo (`src/Support/Demo.php`):
 
 Własna nazwa i kolor: `APP_BRAND="Klub Woskarzy OMS"` zmienia nazwę produktu w tytułach stron, logowaniu, aplikacji
 na telefonie i pasku demo (działa też poza demo), a `DEMO_ACCENT=#8a6519` ustawia kolor panelu przy każdym resecie.
+Samą nazwę pod ikoną na telefonie administrator ustawia w Konfiguracja → Wygląd.
 Demo i strona Klubu Woskarzy: `oms-site/README.md`.
 
 ## Instalacja przez kreator w przeglądarce

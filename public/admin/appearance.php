@@ -5,9 +5,11 @@ declare(strict_types=1);
  * Konfiguracja → Wygląd. Administrator wybiera kolor systemu (akcent: przyciski, linki,
  * zaznaczenia) i odcień tła. Ustawienie jest wspólne dla całej instalacji: panel, ekran
  * logowania, pakowanie na telefonie i ikona aplikacji. Zapis i wyliczanie odcieni: Support\Theme.
+ * Tu też nazwa aplikacji na ekranie głównym telefonu (Support\PhoneApp).
  * Strona klienta (podgląd zamówienia) ma osobne kolory per sklep w Konfiguracja → Strona klienta.
  */
 
+use Pase\Support\PhoneApp;
 use Pase\Support\Theme;
 
 require __DIR__ . '/auth.php';
@@ -21,6 +23,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     if (($_POST['action'] ?? '') === 'reset') {
         Theme::save($pdo, Theme::defaults());
         flash('Przywrócono domyślne kolory.');
+    } elseif (($_POST['action'] ?? '') === 'app_name') {
+        $name = PhoneApp::save($pdo, is_string($_POST['app_name'] ?? null) ? $_POST['app_name'] : '');
+        flash('Zapisano. Nazwa aplikacji na telefonie: ' . $name . '. Ikonę, która już jest na telefonie, trzeba dodać od nowa.');
     } else {
         $wanted = Theme::hex((string) ($_POST['accent'] ?? ''));
         $saved = Theme::save($pdo, ['accent' => (string) $wanted, 'tone' => (string) ($_POST['tone'] ?? '')]);
@@ -32,6 +37,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
 }
 
 $theme = Theme::load($pdo);
+$phoneAppName = PhoneApp::name($pdo);
 $presetKey = null;
 foreach (Theme::PRESETS as $k => [, $hex]) {
     if ($hex === $theme['accent']) { $presetKey = $k; }
@@ -62,6 +68,8 @@ require __DIR__ . '/header.php';
     .ap-tones { display:grid; grid-template-columns:repeat(auto-fill, minmax(170px, 1fr)); gap:10px; }
     .ap-tone .dot { border-radius:6px; }
     .ap-note { margin-top:12px; font-size:13px; color:var(--warn-ink); background:var(--warn-bg); padding:8px 10px; border-radius:var(--radius-sm); }
+    .ap-name { display:flex; gap:10px; flex-wrap:wrap; }
+    .ap-name input { flex:1 1 200px; max-width:360px; min-width:0; padding:9px 12px; border:1px solid var(--line); border-radius:var(--radius-sm); font-size:16px; background:var(--surface); color:var(--ink); }
     .ap-actions { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-top:4px; }
     .ap-actions .muted { color:var(--ink-2); font-size:13px; }
     /* Podgląd - te same klasy co w panelu, więc pokazuje dokładnie to, co zobaczą użytkownicy. */
@@ -139,6 +147,20 @@ require __DIR__ . '/header.php';
             </div>
         </div>
     </div>
+</form>
+
+<form method="post" class="card ap-card" id="apNameForm" style="margin-top:18px">
+    <input type="hidden" name="csrf" value="<?= $e(csrfToken()) ?>">
+    <input type="hidden" name="action" value="app_name">
+    <h2><label for="apName">Nazwa aplikacji na telefonie</label></h2>
+    <p class="hint">Podpis pod ikoną po dodaniu panelu do ekranu głównego. Najlepiej do 12 znaków, dłuższą nazwę telefon może skrócić.
+        Puste pole przywraca nazwę domyślną.</p>
+    <div class="ap-name">
+        <input type="text" id="apName" name="app_name" maxlength="<?= PhoneApp::MAX_LENGTH ?>" value="<?= $e($phoneAppName) ?>" autocomplete="off">
+        <button class="btn" type="submit">Zapisz nazwę</button>
+    </div>
+    <p class="hint" style="margin:12px 0 0">Ikona, która już jest na telefonie, zachowuje starą nazwę. Usuń ją, dodaj panel do ekranu głównego jeszcze raz
+        i ponownie włącz powiadomienia w dzwoneczku.</p>
 </form>
 
 <script<?= isset($cspNonce) ? ' nonce="' . $e($cspNonce) . '"' : '' ?>>

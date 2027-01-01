@@ -148,6 +148,26 @@ try {
     $page = request($boss, 'admin/products.php');
     ok(!str_contains($page['body'], 'id="ui-theme"') && str_contains($page['body'], 'content="#9c6b2e"'), 'Reset brings back default colours');
 
+    // --- Nazwa aplikacji na telefonie (Support\PhoneApp) ---
+    $appTitle = static function (string $body): string {
+        preg_match('/apple-mobile-web-app-title" content="([^"]*)"/', $body, $m);
+        return html_entity_decode($m[1] ?? '', ENT_QUOTES);
+    };
+    $manifest = static fn(): array => json_decode(request(client(), 'admin/manifest.php')['body'], true);
+    ok($appTitle($page['body']) === 'Veless' && $manifest()['name'] === 'Veless', 'Without a setting the phone app keeps the product name');
+    $ap = request($boss, 'admin/appearance.php');
+    request($boss, 'admin/appearance.php', ['csrf' => 'bad', 'action' => 'app_name', 'app_name' => 'Zła']);
+    ok($manifest()['name'] === 'Veless', 'App name without CSRF token is refused');
+    request($boss, 'admin/appearance.php', ['csrf' => csrfOf($ap['body']), 'action' => 'app_name', 'app_name' => "  Świece \n & \"Wosk\" "]);
+    $page = request($boss, 'admin/products.php');
+    ok($appTitle($page['body']) === 'Świece & "Wosk"' && $appTitle(request(client(), 'admin/login.php')['body']) === 'Świece & "Wosk"', 'Panel and login offer the saved app name');
+    ok($manifest()['name'] === 'Świece & "Wosk"' && $manifest()['short_name'] === 'Świece & "Wosk"', 'Manifest uses the saved app name');
+    ok(Theme::load($pdo) === Theme::defaults() && str_contains($page['body'], ' — Veless</title>'), 'Colours and page titles are unchanged');
+    ok(mb_strlen(\Pase\Support\PhoneApp::clean(str_repeat('ż', 50))) === 30, 'App name is limited to 30 characters');
+    $ap = request($boss, 'admin/appearance.php');
+    request($boss, 'admin/appearance.php', ['csrf' => csrfOf($ap['body']), 'action' => 'app_name', 'app_name' => ' ']);
+    ok($manifest()['name'] === 'Veless', 'Empty app name brings back the default');
+
     $warnings = preg_grep('/PHP (Warning|Fatal|Parse|Deprecated)/', file("$temp/server.log") ?: []);
     ok($warnings === [], 'No PHP warnings' . ($warnings ? ': ' . implode(' | ', array_map('trim', $warnings)) : ''));
     echo "PASS: {$checks} theme checks\n";

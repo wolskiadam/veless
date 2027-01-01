@@ -29,7 +29,7 @@ $uiScale = (isset($pdo) && function_exists('currentUserId'))
     <link rel="apple-touch-icon" href="assets/app-icon-180.png">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-title" content="<?= htmlspecialchars($appBrand) ?>">
+    <meta name="apple-mobile-web-app-title" content="<?= htmlspecialchars(\Pase\Support\PhoneApp::name($pdo ?? null)) ?>">
     <meta name="theme-color" content="<?= htmlspecialchars(\Pase\Support\Theme::accent($pdo ?? null)) ?>">
     <title><?= htmlspecialchars($pageTitle === $appBrand ? $appBrand : $pageTitle . ' — ' . $appBrand) ?></title>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap">

@@ -7,21 +7,24 @@ declare(strict_types=1);
  * Bez logowania - przeglądarka pobiera manifest bez ciasteczek.
  */
 
-// Kolor paska aplikacji z Konfiguracja → Wygląd; bez bazy (np. instalator) - kolor domyślny.
+// Nazwa i kolor paska aplikacji z Konfiguracja → Wygląd; bez bazy (np. instalator) - domyślne.
+$appName = null;
 $themeColor = '#9c6b2e';
 try {
     require_once __DIR__ . '/db_admin.php';
     /** @var PDO $pdo */
     $themeColor = \Pase\Support\Theme::accent($pdo);
+    $appName = \Pase\Support\PhoneApp::name($pdo);
 } catch (\Throwable) {
 }
+$appName ??= \Pase\Support\AppVersion::brand();
 
 header('Content-Type: application/manifest+json; charset=utf-8');
-header('Cache-Control: public, max-age=3600');
+header('Cache-Control: no-cache');
 
 echo json_encode([
-    'name'             => \Pase\Support\AppVersion::brand(),
-    'short_name'       => mb_strlen(\Pase\Support\AppVersion::brand()) <= 12 ? \Pase\Support\AppVersion::brand() : mb_substr(\Pase\Support\AppVersion::brand(), 0, 12),
+    'name'             => $appName,
+    'short_name'       => $appName, // za długą telefon sam skraca wielokropkiem
     'id'               => './',
     'start_url'        => 'index.php',
     'scope'            => './',

@@ -92,7 +92,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <link rel="apple-touch-icon" href="assets/app-icon-180.png">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-title" content="<?= htmlspecialchars(\Pase\Support\AppVersion::brand()) ?>">
+    <meta name="apple-mobile-web-app-title" content="<?= htmlspecialchars(\Pase\Support\PhoneApp::name($pdo)) ?>">
     <meta name="theme-color" content="<?= htmlspecialchars(\Pase\Support\Theme::accent($pdo)) ?>">
     <title><?= htmlspecialchars(str_replace(\Pase\Support\AppVersion::NAME, \Pase\Support\AppVersion::brand(), t('login.title'))) ?></title>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">

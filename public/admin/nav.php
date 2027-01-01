@@ -439,7 +439,7 @@ document.addEventListener('click', function(e) {
             on: '🔔 Powiadomienia o nowych zamówieniach na tym urządzeniu: <b>włączone</b>.',
             off: 'Powiadomienia o nowych zamówieniach na tym urządzeniu (push): <b>wyłączone</b>.',
             denied: 'Powiadomienia są zablokowane dla tej strony. Odblokuj je w ustawieniach '
-                + (ios ? 'iPhone’a (Ustawienia → Powiadomienia → Veless)' : 'przeglądarki') + ' i odśwież stronę.',
+                + (ios ? 'iPhone’a (Ustawienia → Powiadomienia → nazwa tej aplikacji)' : 'przeglądarki') + ' i odśwież stronę.',
             ios: 'Powiadomienia push na iPhonie: w Safari stuknij <b>Udostępnij → Do ekranu początkowego</b>, otwórz panel z nowej ikony, '
                 + 'zaloguj się i włącz je tutaj (iOS 16.4 lub nowszy).',
             unsupported: 'Ta przeglądarka nie obsługuje powiadomień push.'
